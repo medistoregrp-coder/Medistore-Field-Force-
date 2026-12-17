@@ -27,6 +27,7 @@
     <button id="navProducts" class="nav-btn hidden" onclick="showTab('products')">2. Product Master</button>
     <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Team Attendance & Routes</button>
     <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">4. Create & Manage IDs</button>
+    <button id="navOps" class="nav-btn hidden" onclick="showTab('ops')">5. Billing, Logistics & Distributor Desk</button>
     <button id="navProfile" class="nav-btn" onclick="showTab('profile')">My Profile</button>
   </div>
 
@@ -225,7 +226,55 @@
       </div>
     </div>
 
-    <!-- TAB 5: MY PROFILE -->
+    <!-- TAB 5: ACCOUNTS BILLING, LOGISTICS DISPATCH & DISTRIBUTOR PORTAL -->
+    <div id="tabOps" class="hidden">
+      <div class="card hidden" id="accountsDeskCard">
+        <div class="card-header">
+          <h2>Accounts Billing Desk (Wholesaler & Distributor Orders Only)</h2>
+          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh Queue</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Order # & Date</th><th>Party & GST</th><th>Amount</th><th>Bill Status</th><th>Generate Bill / Action</th></tr>
+            </thead>
+            <tbody id="accountsTable"><tr><td colspan="5">Loading billing queue...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card hidden" id="logisticsDeskCard">
+        <div class="card-header">
+          <h2>Logistics Dispatch Desk (Billed Orders & Delivery Tracking)</h2>
+          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh Queue</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Order & Bill #</th><th>Delivery Party & Transport</th><th>Delivery Status</th><th>Dispatch / LR Details</th></tr>
+            </thead>
+            <tbody id="logisticsTable"><tr><td colspan="4">Loading dispatch queue...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card hidden" id="distributorDeskCard">
+        <div class="card-header">
+          <h2>Distributor Portal — Assigned Retailers & Billing</h2>
+          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Order #</th><th>Assigned Retailer</th><th>Amount</th><th>Distributor Bill # & Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="distributorOrdersTable"><tr><td colspan="5">Loading distributor orders...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 6: MY PROFILE -->
     <div id="tabProfile" class="card hidden">
       <h2>My Profile</h2>
       <div id="myProfileSummary" class="meta-grid"></div>
@@ -255,6 +304,7 @@
     </div>
   </div>
 
+  <script src="ops.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
