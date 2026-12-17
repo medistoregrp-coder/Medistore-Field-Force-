@@ -46,7 +46,7 @@
     <button id="navStock" class="nav-btn hidden" onclick="showTab('stock')">5. Batch & Expiry Stock (FEFO)</button>
     <button id="navHr" class="nav-btn hidden" onclick="showTab('hr')">6. HR Leave, Salary & TA/DA</button>
     <button id="navReports" class="nav-btn hidden" onclick="showTab('reports')">7. Beat Plan, Targets & AI Manager</button>
-    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">8. Manage IDs & Audit</button>
+    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">8. Staff 360°, Promotions & IDs</button>
     <button id="navAlerts" class="nav-btn" onclick="showTab('alerts')">🔔 Broadcasts</button>
     <button id="navProfile" class="nav-btn" onclick="showTab('profile')">My Profile</button>
   </div>
@@ -83,7 +83,7 @@
 
       <div class="card">
         <div class="card-header">
-          <h2>Client List & Beat Directory (Super Admin / Manager Deactivation Enabled)</h2>
+          <h2>Client List & Beat Directory (360° Details & Deactivation)</h2>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <input id="clientSearchInput" type="text" placeholder="Search shop, owner, phone..." oninput="renderFilteredParties()" style="width:190px;padding:6px 10px;" />
             <select id="clientFilterType" onchange="renderFilteredParties()" style="width:155px;padding:6px 10px;">
@@ -619,7 +619,7 @@
       </div>
     </div>
 
-    <!-- TAB 8: CREATE & MANAGE IDS + SECURITY AUDIT & BACKUP GUIDE -->
+    <!-- TAB 8: CREATE & MANAGE IDS + PROMOTIONS + AUDIT -->
     <div id="tabTeam" class="hidden">
       <div class="grid-2">
         <div class="card">
@@ -642,10 +642,10 @@
           </form>
         </div>
         <div class="card">
-          <h2>Managed Directory</h2>
+          <h2>Staff & Partner Directory (Click "360° / Promote" for Full Details)</h2>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>Name & ID</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+              <thead><tr><th>Name & ID</th><th>Role & Reporting</th><th>Status</th><th>Action</th></tr></thead>
               <tbody id="membersTable"></tbody>
             </table>
           </div>
@@ -681,23 +681,25 @@
       </div>
     </div>
 
-    <!-- TAB 10: MY PROFILE & PWA INSTALL -->
+    <!-- TAB 10: MY PROFILE, REPORTING LINE & PROMOTION HISTORY -->
     <div id="tabProfile" class="card hidden">
-      <h2>My Profile & Mobile App Install Guide</h2>
+      <h2>My Profile, Reporting Line & Promotion History</h2>
       <div id="myProfileSummary" class="meta-grid"></div>
-      <div class="alert">
-        <strong>Install as Mobile App (Android & iPhone):</strong> Open <strong>crm.tamzgroup.in</strong> in Chrome (Android) or Safari (iPhone), tap the browser menu (⋮ or Share), and choose <strong>"Add to Home Screen"</strong> to install Medistore Field Force with its custom app icon and offline cache.
+      <h3 style="margin:14px 0 8px;font-size:14px;color:#064e3b;">My Promotion & Role History</h3>
+      <div id="myPromotionTimeline"></div>
+      <div class="alert" style="margin-top:14px;">
+        <strong>Install as Mobile App (Android & iPhone):</strong> Open <strong>crm.tamzgroup.in</strong> in Chrome (Android) or Safari (iPhone), tap the browser menu (⋮ or Share), and choose <strong>"Add to Home Screen"</strong> to install Medistore Field Force.
       </div>
     </div>
   </div>
 
-  <!-- CLIENT DETAILS, TRANSFER & MANAGER-APPROVED REMOVAL MODAL -->
+  <!-- CLIENT 360° MODAL -->
   <div id="partyModal" class="modal-backdrop hidden" onclick="if(event.target===this) closePartyModal()">
     <div class="modal-card">
       <div class="modal-top">
         <div>
           <h2 id="pmTitle" style="margin:0;font-size:18px;">Client Details</h2>
-          <p id="pmSub" style="margin:3px 0 0;font-size:12px;color:#a7f3d0;">KYB & Ownership Record</p>
+          <p id="pmSub" style="margin:3px 0 0;font-size:12px;color:#a7f3d0;">360° KYB, Sales Volume & Ownership Record</p>
         </div>
         <button onclick="closePartyModal()" class="btn-logout">✕ Close</button>
       </div>
@@ -717,6 +719,39 @@
     </div>
   </div>
 
+  <!-- EMPLOYEE 360° PROFILE, REPORTING & PROMOTION MODAL -->
+  <div id="employeeModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeEmployeeModal()">
+    <div class="modal-card">
+      <div class="modal-top">
+        <div>
+          <h2 id="emTitle" style="margin:0;font-size:18px;">Employee 360° Profile</h2>
+          <p id="emSub" style="margin:3px 0 0;font-size:12px;color:#a7f3d0;">Role, Reporting Hierarchy & Sales Performance</p>
+        </div>
+        <button onclick="closeEmployeeModal()" class="btn-logout">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="emDetailsGrid" class="meta-grid"></div>
+        <h4 style="margin:10px 0 6px;font-size:13px;color:#064e3b;">Promotion & Role History</h4>
+        <div id="emPromoHistory" style="margin-bottom:14px;"></div>
+
+        <div id="emPromoteBox" class="kyb-box hidden">
+          <h4>Promote Role / Reassign Reporting Manager / Update Territory</h4>
+          <form onsubmit="saveEmployeePromotion(event)">
+            <div class="row-2">
+              <div class="field"><label>New Designation / Role</label><select id="emNewRole"></select></div>
+              <div class="field"><label>New Reporting Senior</label><select id="emNewManager"></select></div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>Territory / HQ</label><input id="emNewTerritory" type="text" /></div>
+              <div class="field"><label>Promotion / Transfer Remark</label><input id="emPromoNote" type="text" placeholder="e.g. Annual Promotion to Senior Officer" /></div>
+            </div>
+            <button type="submit" class="btn-primary">Save Promotion / Hierarchy Update</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="ops.js"></script>
   <script src="hr_stock.js"></script>
   <script src="clients.js"></script>
@@ -724,6 +759,7 @@
   <script src="beat_billing.js"></script>
   <script src="catalog_orders.js"></script>
   <script src="manufacturing.js"></script>
+  <script src="employee_360.js"></script>
   <script src="app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
