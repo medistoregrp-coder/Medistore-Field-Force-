@@ -95,18 +95,13 @@ async function boot() {
     populateAllowedRoles(profile.role);
   }
 
-  document.getElementById('myProfileSummary').innerHTML =
-    '<div class="meta-item"><small>Name</small><span>' + profile.full_name + '</span></div>' +
-    '<div class="meta-item"><small>Role</small><span>' + (ROLE_META[profile.role]?.label || profile.role) + '</span></div>' +
-    '<div class="meta-item"><small>Territory / HQ</small><span>' + (profile.territory || 'General') + '</span></div>' +
-    '<div class="meta-item"><small>Employee Code</small><span>' + (profile.employee_code || '—') + '</span></div>';
-
   const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
   visibleProfiles = profiles || [];
 
   if (['super_admin', 'vp', 'local_admin', 'hr'].includes(profile.role)) { filterReportingManagers(); renderMembers(); }
 
   await Promise.all([checkTodayDuty(), loadProducts(), loadParties(), loadOrders()]);
+  if (typeof renderEnhancedMyProfile === 'function') await renderEnhancedMyProfile();
   if (isSalesOrAdmin) await loadMyLiveRoadmap();
   if (myRank >= 40) loadAttendanceAndRoutes();
   if (typeof initOperationsModule === 'function') await initOperationsModule();
@@ -233,10 +228,18 @@ function filterReportingManagers() {
 }
 
 function renderMembers() {
-  document.getElementById('membersTable').innerHTML = visibleProfiles.map(m =>
-    '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small></td><td>' + (ROLE_META[m.role]?.label || m.role) + '</td><td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Disabled') + '</span></td><td>' +
-    (m.id !== currentProfile.id ? '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\',\'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button><button class="btn-sm btn-del" onclick="manageMember(\'' + m.id + '\',\'delete\')">Remove</button>' : '<small>You</small>') + '</td></tr>'
-  ).join('');
+  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
+  document.getElementById('membersTable').innerHTML = visibleProfiles.map(m => {
+    const repTo = m.manager_id ? (nameMap[m.manager_id] || 'Senior') : 'Top Management';
+    const viewBtn = '<button class="btn-sm btn-view" onclick="openEmployeeModal(\'' + m.id + '\')">360° / Promote</button>';
+    const actions = m.id !== currentProfile.id
+      ? viewBtn + '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\',\'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button>'
+      : viewBtn;
+    return '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small></td>' +
+      '<td>' + (ROLE_META[m.role]?.label || m.role) + '<br><small>Reports to: ' + repTo + '</small></td>' +
+      '<td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Disabled') + '</span></td>' +
+      '<td>' + actions + '</td></tr>';
+  }).join('');
 }
 
 async function createMember(e) {
