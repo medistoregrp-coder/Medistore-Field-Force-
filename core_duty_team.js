@@ -2,36 +2,58 @@ let leafletMap = null;
 let leafletLayerGroup = null;
 let manualFallbackCoords = null;
 
-function ensureLeafletMap(lat, lng) {
+function injectLeafletIfMissing() {
+  return new Promise(resolve => {
+    if (typeof L !== 'undefined') return resolve(true);
+    if (!document.getElementById('leafletFallbackCss')) {
+      const css = document.createElement('link');
+      css.id = 'leafletFallbackCss';
+      css.rel = 'stylesheet';
+      css.href = 'https://unpkg.com';
+      document.head.appendChild(css);
+    }
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com';
+    sc.onload = () => resolve(typeof L !== 'undefined');
+    sc.onerror = () => resolve(false);
+    document.head.appendChild(sc);
+  });
+}
+
+async function ensureLeafletMap(lat, lng) {
   const container = document.getElementById('realInteractiveMap');
   if (!container) return null;
 
-  if (typeof L === 'undefined') {
-    container.innerHTML = '<div style="padding:24px;text-align:center;color:#b91c1c;font-weight:700;">Map library still loading — please wait 2 seconds and click Refresh Map.</div>';
+  const ready = await injectLeafletIfMissing();
+  if (!ready || typeof L === 'undefined') {
+    container.innerHTML = '<div style="padding:30px;text-align:center;color:#b91c1c;font-weight:700;">Map library could not connect. Check internet connection and tap Refresh Map.</div>';
     return null;
   }
 
-  const centerLat = lat || 26.7271; // Siliguri, West Bengal default
+  const centerLat = lat || 26.7271; // Siliguri, West Bengal
   const centerLng = lng || 88.3953;
 
   if (!leafletMap) {
-    leafletMap = L.map('realInteractiveMap').setView([centerLat, centerLng], 14);
+    container.innerHTML = '';
+    leafletMap = L.map('realInteractiveMap', { zoomControl: true }).setView([centerLat, centerLng], 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
+      attribution: '&copy; OpenStreetMap contributors'
     }).addTo(leafletMap);
     leafletLayerGroup = L.layerGroup().addTo(leafletMap);
 
-    // Allow clicking anywhere on the map to set current pin if device GPS is blocked
     leafletMap.on('click', function(e) {
       manualFallbackCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
-      L.marker([e.latlng.lat, e.latlng.lng]).addTo(leafletLayerGroup)
-        .bindPopup('<strong>📌 Manual Pin Set Here</strong><br>' + e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5) + '<br>Now tap Start Duty or Geo-Tag Visit!')
+      L.circleMarker([e.latlng.lat, e.latlng.lng], {
+        radius: 10, fillColor: '#dc2626', color: '#fff', weight: 2, fillOpacity: 1
+      }).addTo(leafletLayerGroup)
+        .bindPopup('<strong>📌 Pin Set Here</strong><br>' + e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5) + '<br>Now tap Start Duty, Geo-Tag Visit, or Save Client!')
         .openPopup();
-      notify('Manual map location pinned (' + e.latlng.lat.toFixed(4) + ', ' + e.latlng.lng.toFixed(4) + '). You can now Start Duty or Save Client!');
+      notify('Map pin set at ' + e.latlng.lat.toFixed(4) + ', ' + e.latlng.lng.toFixed(4) + '!');
     });
   }
-  setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 250);
+
+  setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(true); }, 300);
   return leafletMap;
 }
 
@@ -43,16 +65,17 @@ async function getSmartGeoLocation() {
 }
 
 function plotClientsIntoLayer(boundsList) {
-  if (!leafletLayerGroup) return;
+  if (!leafletLayerGroup || typeof L === 'undefined') return;
   const geoClients = (allParties || []).filter(p => p.lat && p.lng && currentProfile.role !== 'hr');
   geoClients.forEach(p => {
     const cLat = Number(p.lat);
     const cLng = Number(p.lng);
     if (isNaN(cLat) || isNaN(cLng)) return;
 
+    const isPartner = p.business_type === 'distributor' || p.business_type === 'wholesale';
     const marker = L.circleMarker([cLat, cLng], {
       radius: 9,
-      fillColor: p.business_type === 'distributor' || p.business_type === 'wholesale' ? '#d97706' : '#059669',
+      fillColor: isPartner ? '#d97706' : '#059669',
       color: '#ffffff',
       weight: 2,
       opacity: 1,
@@ -63,15 +86,15 @@ function plotClientsIntoLayer(boundsList) {
     marker.bindPopup(
       '<strong>🏪 ' + p.shop_name + '</strong> (' + p.business_type.toUpperCase() + ')<br>' +
       'Owner: ' + p.owner_name + ' • ' + p.phone + '<br>' +
-      'Visit: <strong>' + (p.last_visit_outcome || 'Not Visited') + '</strong><br>' +
-      '<a href="' + gUrl + '" target="_blank" style="color:#059669;font-weight:700;">Navigate in Google Maps ↗</a>'
+      'Beat: <strong>' + (p.beat_day || 'Monday') + '</strong> | Visit: <strong>' + (p.last_visit_outcome || 'Not Visited') + '</strong><br>' +
+      '<a href="' + gUrl + '" target="_blank" style="color:#059669;font-weight:700;">Open in Google Maps ↗</a>'
     );
     boundsList.push([cLat, cLng]);
   });
 }
 
-function plotAllClientsOnRealMap() {
-  const map = ensureLeafletMap();
+async function plotAllClientsOnRealMap() {
+  const map = await ensureLeafletMap();
   if (!map || !leafletLayerGroup) return;
   leafletLayerGroup.clearLayers();
   const bounds = [];
@@ -79,11 +102,12 @@ function plotAllClientsOnRealMap() {
 
   const box = document.getElementById('liveRoadmapTimeline');
   if (bounds.length === 0) {
-    if (box) box.innerHTML = 'No clients have GPS coordinates saved yet. Tip: Click anywhere on the map above to drop a pin, or enable Location in your browser settings.';
+    map.setView([26.7271, 88.3953], 13);
+    if (box) box.innerHTML = 'Map ready! No saved client pins yet — tap anywhere on the street map above to drop a pin, or save a new client.';
     return;
   }
-  map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
-  if (box) box.innerHTML = '<strong>Showing ' + bounds.length + ' Geo-Tagged Client / Retailer / Distributor Pins.</strong> Click any pin for shop details.';
+  map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+  if (box) box.innerHTML = '<strong>Showing ' + bounds.length + ' Geo-Tagged Retailers, Wholesalers & Distributors on Map.</strong>';
 }
 
 async function checkTodayDuty() {
@@ -100,7 +124,7 @@ async function checkTodayDuty() {
     document.getElementById('btnPunchOut')?.classList.remove('hidden');
     if (!gpsAutoTimer) gpsAutoTimer = setInterval(() => recordCheckpoint('Auto Route Ping', true), 180000);
   } else {
-    statusEl.textContent = 'Not punched in yet today. Tap Start Duty (or click map to drop manual pin if browser GPS is blocked).';
+    statusEl.textContent = 'Not punched in yet today. Tap Start Duty (or tap map to drop manual pin).';
     document.getElementById('btnPunchIn')?.classList.remove('hidden');
     document.getElementById('btnCheckpoint')?.classList.add('hidden');
     document.getElementById('btnPunchOut')?.classList.add('hidden');
@@ -125,31 +149,35 @@ async function loadMyLiveRoadmap(targetUserId) {
   const box = document.getElementById('liveRoadmapTimeline');
   const mapLink = document.getElementById('fullRouteMapLink');
 
-  const map = ensureLeafletMap();
-  if (leafletLayerGroup) leafletLayerGroup.clearLayers();
+  const map = await ensureLeafletMap();
+  if (!map || !leafletLayerGroup) return;
+  leafletLayerGroup.clearLayers();
   const bounds = [];
 
   plotClientsIntoLayer(bounds);
 
   if (!shifts || shifts.length === 0) {
     const geo = await getSmartGeoLocation();
-    if (geo.lat && geo.lng && map && leafletLayerGroup) {
-      L.marker([geo.lat, geo.lng]).addTo(leafletLayerGroup).bindPopup('<strong>📍 Current Live Position</strong>').openPopup();
+    if (geo.lat && geo.lng) {
+      L.circleMarker([geo.lat, geo.lng], { radius: 10, fillColor: '#2563eb', color: '#fff', weight: 3, fillOpacity: 1 })
+        .addTo(leafletLayerGroup).bindPopup('<strong>🔵 Your Live Position</strong>').openPopup();
       bounds.push([geo.lat, geo.lng]);
     }
-    if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 15 });
+    if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    else map.setView([26.7271, 88.3953], 13);
+
     const geoMsg = geo.lat
       ? 'Live GPS active (' + geo.lat.toFixed(4) + ', ' + geo.lng.toFixed(4) + '). '
-      : '⚠️ Browser GPS blocked — allow Location in browser padlock icon OR tap anywhere on the map above to drop a pin. ';
-    if (box) box.innerHTML = geoMsg + 'Showing ' + (allParties || []).filter(p => p.lat && p.lng).length + ' geo-tagged client pins.';
+      : 'Map loaded! Tap anywhere on the map above to drop your pin (or allow Location in browser). ';
+    if (box) box.innerHTML = geoMsg + 'Showing ' + (allParties || []).filter(p => p.lat && p.lng).length + ' client pins.';
     if (mapLink) mapLink.classList.add('hidden');
     return;
   }
 
   const { data: points } = await sb.from('route_breadcrumbs').select('*').in('shift_id', shifts.map(s => s.id)).order('recorded_at', { ascending: true });
   if (!points || points.length === 0) {
-    if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 15 });
-    if (box) box.innerHTML = 'Duty started — tap "Geo-Tag Visit + Selfie" or click the map to drop your first stop.';
+    if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    if (box) box.innerHTML = 'Duty active — tap "Geo-Tag Visit + Selfie" or click the map to drop a stop.';
     return;
   }
 
@@ -161,21 +189,26 @@ async function loadMyLiveRoadmap(targetUserId) {
     routeLatLngs.push([pLat, pLng]);
     bounds.push([pLat, pLng]);
 
-    if (leafletLayerGroup) {
-      const isLast = idx === points.length - 1;
-      const m = L.marker([pLat, pLng]).addTo(leafletLayerGroup);
-      m.bindPopup(
-        '<strong>' + (isLast ? '🔵 LIVE POSITION: ' : 'Stop #' + (idx + 1) + ': ') + (pt.label || 'GPS Stop') + '</strong><br>' +
-        'Time: ' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' })
-      );
-      if (isLast) m.openPopup();
-    }
+    const isLast = idx === points.length - 1;
+    const m = L.circleMarker([pLat, pLng], {
+      radius: isLast ? 11 : 7,
+      fillColor: isLast ? '#2563eb' : '#0284c7',
+      color: '#ffffff',
+      weight: 2.5,
+      fillOpacity: 1
+    }).addTo(leafletLayerGroup);
+
+    m.bindPopup(
+      '<strong>' + (isLast ? '🔵 LIVE LOCATION: ' : 'Stop #' + (idx + 1) + ': ') + (pt.label || 'GPS Stop') + '</strong><br>' +
+      'Time: ' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' })
+    );
+    if (isLast) m.openPopup();
   });
 
-  if (routeLatLngs.length > 1 && leafletLayerGroup) {
-    L.polyline(routeLatLngs, { color: '#2563eb', weight: 4, opacity: 0.85 }).addTo(leafletLayerGroup);
+  if (routeLatLngs.length > 1) {
+    L.polyline(routeLatLngs, { color: '#2563eb', weight: 4, opacity: 0.9 }).addTo(leafletLayerGroup);
   }
-  if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
+  if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
 
   if (mapLink && routeLatLngs.length > 0) {
     mapLink.href = 'https://google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
@@ -209,7 +242,7 @@ async function punchInDuty() {
     });
   }
   pendingFieldSelfie = null;
-  notify('Duty started' + (geo.lat ? ' with GPS location!' : ' (Click map to drop pin if GPS blocked).'));
+  notify('Duty started' + (geo.lat ? ' & plotted on map!' : ' (Click map to drop pin if GPS is off).'));
   await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
@@ -217,7 +250,7 @@ async function recordCheckpoint(label, isSilent) {
   if (!activeShift) return;
   const geo = await getSmartGeoLocation();
   if (!geo.lat || !geo.lng) {
-    if (!isSilent) notify('Browser GPS is blocked — click anywhere on the street map first to pin your location, then tap Geo-Tag Visit!', true);
+    if (!isSilent) notify('Tap anywhere on the street map first to drop your location pin, then tap Geo-Tag Visit!', true);
     return;
   }
   const customNote = !isSilent ? (document.getElementById('visitStopNote')?.value.trim() || label) : label;
