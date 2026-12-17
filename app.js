@@ -71,44 +71,60 @@ async function boot() {
   if (!profile || profile.is_active === false) { await logout(); return; }
 
   currentProfile = profile;
-  const myRank = ROLE_META[profile.role]?.rank || 0;
+  const r = profile.role;
+  const myRank = ROLE_META[r]?.rank || 0;
 
   await sb.rpc('update_presence', { status_event: 'login' });
   setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }); }, 45000);
 
   document.getElementById('welcomeText').textContent = profile.full_name + ' (' + (profile.phone || profile.email) + ')';
-  document.getElementById('roleBadge').textContent = ROLE_META[profile.role]?.label || profile.role;
+  document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
   document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
 
-  const isSalesOrAdmin = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(profile.role);
+  // Strict Role-Based Tab & UI Isolation
+  const isSalesOrAdmin = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r);
+  const canSeeClients = isSalesOrAdmin || ['channel_partner', 'stockist', 'hr'].includes(r);
+  if (!canSeeClients) document.getElementById('navSales').classList.add('hidden');
+
   if (!isSalesOrAdmin) {
     document.getElementById('partyFormCard').classList.add('hidden');
-    document.getElementById('orderFormCard').querySelector('form').classList.add('hidden');
+    document.getElementById('orderFormCard').classList.add('hidden');
     document.getElementById('dutyBanner').classList.add('hidden');
     document.getElementById('liveRoadmapCard').classList.add('hidden');
   }
+  if (r === 'hr') document.getElementById('clientTableHeaderNote').textContent = '(HR Masked View: Category & Territory Only)';
 
-  if (['super_admin', 'vp'].includes(profile.role)) document.getElementById('productEditorCard').classList.remove('hidden');
-  if (myRank >= 40) document.getElementById('navAttendance').classList.remove('hidden');
-  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(profile.role)) {
+  if (['super_admin', 'vp'].includes(r)) document.getElementById('productEditorCard').classList.remove('hidden');
+
+  // Team Attendance visible ONLY to team supervisors & HR (NOT Accounts Executives, Logistics Executives, or Partners)
+  const canSeeAttendance = ['super_admin', 'vp', 'local_admin', 'hr', 'regional_manager', 'sales_manager', 'senior_sales', 'accounts_manager', 'logistics_manager'].includes(r);
+  if (canSeeAttendance) document.getElementById('navAttendance').classList.remove('hidden');
+
+  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
     document.getElementById('navTeam').classList.remove('hidden');
-    populateAllowedRoles(profile.role);
+    populateAllowedRoles(r);
   }
 
   const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
   visibleProfiles = profiles || [];
 
-  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(profile.role)) { filterReportingManagers(); renderMembers(); }
+  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) { filterReportingManagers(); renderMembers(); }
 
   await Promise.all([checkTodayDuty(), loadProducts(), loadParties(), loadOrders()]);
   if (typeof renderEnhancedMyProfile === 'function') await renderEnhancedMyProfile();
   if (isSalesOrAdmin) await loadMyLiveRoadmap();
-  if (myRank >= 40) loadAttendanceAndRoutes();
+  if (canSeeAttendance) loadAttendanceAndRoutes();
   if (typeof initOperationsModule === 'function') await initOperationsModule();
   if (typeof initHrAndStockModule === 'function') await initHrAndStockModule();
   if (typeof initAnalyticsAndAiModule === 'function') await initAnalyticsAndAiModule();
   if (typeof initBeatAndBillingModule === 'function') await initBeatAndBillingModule();
   if (typeof initManufacturingModule === 'function') await initManufacturingModule();
+
+  // Default landing tab for non-sales roles
+  if (!canSeeClients) {
+    if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
+    else showTab('products');
+  }
 }
 
 async function checkTodayDuty() {
@@ -116,6 +132,7 @@ async function checkTodayDuty() {
   const { data } = await sb.from('attendance_shifts').select('*').eq('user_id', currentProfile.id).eq('shift_date', today).order('punch_in_at', { ascending: false }).limit(1);
   activeShift = (data && data.length > 0 && data[0].status === 'active') ? data[0] : null;
   const statusEl = document.getElementById('dutyStatusText');
+  if (!statusEl) return;
   if (activeShift) {
     statusEl.textContent = '● Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Auto GPS Ping Every 3 Min)';
     document.getElementById('btnPunchIn').classList.add('hidden');
@@ -138,6 +155,7 @@ async function loadMyLiveRoadmap(targetUserId) {
   const box = document.getElementById('liveRoadmapTimeline');
   const mapFrame = document.getElementById('liveGpsIframe');
   const mapLink = document.getElementById('fullRouteMapLink');
+  if (!box) return;
 
   if (!shifts || shifts.length === 0) {
     box.innerHTML = 'No punch-in recorded today yet.';
@@ -223,20 +241,32 @@ function populateAllowedRoles(myRole) {
 
 function filterReportingManagers() {
   const targetRank = ROLE_META[document.getElementById('mRole').value]?.rank || 0;
-  document.getElementById('mManager').innerHTML = '<option value="">-- Direct / Default Higher Authority --</option>' +
-    visibleProfiles.filter(p => (ROLE_META[p.role]?.rank || 0) > targetRank).map(s => '<option value="' + s.id + '">' + s.full_name + ' (' + (ROLE_META[s.role]?.label || s.role) + ')</option>').join('');
+  const seniors = visibleProfiles.filter(p => (ROLE_META[p.role]?.rank || 0) > targetRank);
+  const opts = '<option value="">-- None / Direct --</option>' +
+    seniors.map(s => '<option value="' + s.id + '">' + s.full_name + ' (' + (ROLE_META[s.role]?.label || s.role) + ')</option>').join('');
+  document.getElementById('mManager').innerHTML = opts;
+  const coSel = document.getElementById('mCoManager');
+  if (coSel) coSel.innerHTML = opts;
+
+  const partners = visibleProfiles.filter(p => ['stockist', 'channel_partner'].includes(p.role));
+  const pSel = document.getElementById('mPairedPartner');
+  if (pSel) {
+    pSel.innerHTML = '<option value="">-- No Paired Partner --</option>' +
+      partners.map(pt => '<option value="' + pt.id + '">' + pt.full_name + '</option>').join('');
+  }
 }
 
 function renderMembers() {
   const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
   document.getElementById('membersTable').innerHTML = visibleProfiles.map(m => {
-    const repTo = m.manager_id ? (nameMap[m.manager_id] || 'Senior') : 'Top Management';
+    const rep1 = m.manager_id ? (nameMap[m.manager_id] || 'Senior') : 'Top Mgmt';
+    const rep2 = m.secondary_manager_id ? ' + ' + (nameMap[m.secondary_manager_id] || '') : '';
     const viewBtn = '<button class="btn-sm btn-view" onclick="openEmployeeModal(\'' + m.id + '\')">360° / Promote</button>';
     const actions = m.id !== currentProfile.id
       ? viewBtn + '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\',\'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button>'
       : viewBtn;
     return '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small></td>' +
-      '<td>' + (ROLE_META[m.role]?.label || m.role) + '<br><small>Reports to: ' + repTo + '</small></td>' +
+      '<td>' + (ROLE_META[m.role]?.label || m.role) + '<br><small>Reports: ' + rep1 + rep2 + '</small></td>' +
       '<td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Disabled') + '</span></td>' +
       '<td>' + actions + '</td></tr>';
   }).join('');
@@ -246,10 +276,16 @@ async function createMember(e) {
   e.preventDefault();
   const btn = document.getElementById('createMemberBtn'); btn.disabled = true;
   const { error } = await sb.rpc('admin_create_member', {
-    new_login_id: document.getElementById('mLoginId').value.trim(), new_password: document.getElementById('mPass').value,
-    new_full_name: document.getElementById('mName').value.trim(), new_role: document.getElementById('mRole').value,
-    new_phone: null, assign_manager_id: document.getElementById('mManager').value || null,
-    new_territory: document.getElementById('mTerritory').value.trim() || null, new_emp_code: document.getElementById('mCode').value.trim() || null
+    new_login_id: document.getElementById('mLoginId').value.trim(),
+    new_password: document.getElementById('mPass').value,
+    new_full_name: document.getElementById('mName').value.trim(),
+    new_role: document.getElementById('mRole').value,
+    new_phone: null,
+    assign_manager_id: document.getElementById('mManager').value || null,
+    assign_co_manager_id: document.getElementById('mCoManager')?.value || null,
+    assign_partner_id: document.getElementById('mPairedPartner')?.value || null,
+    new_territory: document.getElementById('mTerritory').value.trim() || null,
+    new_emp_code: document.getElementById('mCode').value.trim() || null
   });
   if (error) notify(error.message, true);
   else { notify('Account created!'); e.target.reset(); const { data } = await sb.from('user_profiles').select('*'); visibleProfiles = data || []; renderMembers(); }
