@@ -41,9 +41,10 @@ document.getElementById('appRoot').innerHTML = `
           <div id="dutyStatusText" style="font-size:12px;color:#047857;margin-top:2px;">Checking punch-in status...</div>
           <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <label style="font-size:12px;font-weight:700;background:#fff;padding:5px 10px;border-radius:8px;border:1px solid #10b981;cursor:pointer;">
-              📷 Selfie / Store Photo <input type="file" accept="image/*" capture="user" onchange="handleFieldSelfieCapture(event)" style="display:none;" />
+              📷 Take Selfie / Store Photo <input type="file" accept="image/*" capture="user" onchange="handleFieldSelfieCapture(event)" style="display:none;" />
             </label>
-            <input id="visitStopNote" type="text" placeholder="Shop / Market note..." style="width:190px;padding:5px 9px;font-size:12px;" />
+            <img id="dutySelfiePreview" class="hidden" style="width:38px;height:38px;object-fit:cover;border-radius:8px;border:1.5px solid #059669;" />
+            <input id="visitStopNote" type="text" placeholder="Shop / Market note..." style="width:185px;padding:5px 9px;font-size:12px;" />
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -72,11 +73,20 @@ document.getElementById('appRoot').innerHTML = `
       <div class="card">
         <div class="card-header">
           <h2>Today's Beat Client Visit Checklist (Good / Repeat Order / No Order / Bad)</h2>
-          <button class="btn-refresh" onclick="renderDailyBeatVisitChecklist()">↻ Refresh</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="beatChecklistDayFilter" onchange="renderDailyBeatVisitChecklist()" style="width:145px;padding:6px 10px;">
+              <option value="today">Today's Beat</option>
+              <option value="all">All Beats</option>
+              <option value="Monday">Monday</option><option value="Tuesday">Tuesday</option>
+              <option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option>
+              <option value="Friday">Friday</option><option value="Saturday">Saturday</option>
+            </select>
+            <button class="btn-refresh" onclick="renderDailyBeatVisitChecklist()">↻ Refresh</button>
+          </div>
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Client Outlet & Category</th><th>Last Visit</th><th>Visit Outcome</th><th>Action</th></tr></thead>
+            <thead><tr><th>Client Outlet & Beat</th><th>Last Visit</th><th>Visit Outcome</th><th>Action</th></tr></thead>
             <tbody id="dailyBeatChecklistTable"><tr><td colspan="4">Loading beat outlets...</td></tr></tbody>
           </table>
         </div>
@@ -84,14 +94,19 @@ document.getElementById('appRoot').innerHTML = `
 
       <div class="card">
         <div class="card-header">
-          <h2>Client Directory <small id="clientTableHeaderNote" style="color:#059669;"></small></h2>
+          <h2>Client Directory & Beat Switcher <small id="clientTableHeaderNote" style="color:#059669;"></small></h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="clientSearchInput" type="text" placeholder="Search shop, phone..." oninput="renderFilteredParties()" style="width:170px;padding:6px 10px;" />
-            <select id="clientFilterType" onchange="renderFilteredParties()" style="width:145px;padding:6px 10px;">
+            <input id="clientSearchInput" type="text" placeholder="Search shop, beat, phone..." oninput="renderFilteredParties()" style="width:165px;padding:6px 10px;" />
+            <select id="clientFilterType" onchange="renderFilteredParties()" style="width:140px;padding:6px 10px;">
               <option value="all">All Categories</option><option value="retail">Retail Store</option>
               <option value="depot_store">Depot Store</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor</option>
             </select>
-            <select id="clientOutcomeFilter" onchange="renderFilteredParties()" style="width:150px;padding:6px 10px;">
+            <select id="clientBeatFilter" onchange="renderFilteredParties()" style="width:135px;padding:6px 10px;">
+              <option value="all">All Beat Days</option><option value="Monday">Monday</option>
+              <option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option>
+              <option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option>
+            </select>
+            <select id="clientOutcomeFilter" onchange="renderFilteredParties()" style="width:140px;padding:6px 10px;">
               <option value="all">All Outcomes</option><option value="Good">🟢 Good</option>
               <option value="Repeat Order">🔁 Repeat Order</option><option value="No Order">⚪ No Order</option>
               <option value="Bad">🔴 Bad</option><option value="Not Visited">Not Visited</option>
@@ -102,7 +117,7 @@ document.getElementById('appRoot').innerHTML = `
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Shop & Visit Tag</th><th>Owner & Phone</th><th>Address</th><th>GST / FSSAI</th><th>Rep</th><th>Action</th></tr></thead>
+            <thead><tr><th>Shop, Visit Tag & Beat</th><th>Owner & Phone</th><th>Address & Beat Area</th><th>GST / FSSAI</th><th>Rep</th><th>Action</th></tr></thead>
             <tbody id="partiesTable"></tbody>
           </table>
         </div>
@@ -110,11 +125,15 @@ document.getElementById('appRoot').innerHTML = `
 
       <div class="grid-2">
         <div class="card" id="partyFormCard">
-          <h2>Add New Client</h2>
+          <h2>Add New Client / Partner (With Beat Plan)</h2>
           <form onsubmit="saveParty(event)">
             <div class="row-2">
               <div class="field"><label>Category</label><select id="pBizType" onchange="toggleWholesaleFields()"><option value="retail">Retail Store / Chemist</option><option value="depot_store">Depot Store</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor / Stockist</option></select></div>
               <div class="field"><label>Working With Partner</label><select id="pDistributor"><option value="">-- Select Partner --</option></select></div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>Assigned Beat Day *</label><select id="pBeatDay"><option value="Monday">Monday Beat</option><option value="Tuesday">Tuesday Beat</option><option value="Wednesday">Wednesday Beat</option><option value="Thursday">Thursday Beat</option><option value="Friday">Friday Beat</option><option value="Saturday">Saturday Beat</option></select></div>
+              <div class="field"><label>Beat Area / Route Name</label><input id="pBeatArea" type="text" placeholder="e.g. Hill Cart Road / Sevoke" /></div>
             </div>
             <div class="row-2"><div class="field"><label>Shop / Firm Name *</label><input id="pShopName" type="text" required /></div><div class="field"><label>Owner Name *</label><input id="pOwnerName" type="text" required /></div></div>
             <div class="row-2"><div class="field"><label>Mobile *</label><input id="pPhone" type="text" required /></div><div class="field"><label>Market / Address *</label><input id="pAddress" type="text" required /></div></div>
@@ -128,7 +147,7 @@ document.getElementById('appRoot').innerHTML = `
               <div class="field"><label>Bank Details</label><input id="kBank" type="text" /></div>
             </div>
             <div class="field"><label>Remarks</label><input id="pRemarks" type="text" /></div>
-            <button type="submit" id="savePartyBtn" class="btn-primary">Save Client with GPS Geo-Tag</button>
+            <button type="submit" id="savePartyBtn" class="btn-primary">Save Client on Beat & Map</button>
           </form>
         </div>
 
@@ -140,7 +159,7 @@ document.getElementById('appRoot').innerHTML = `
               <div class="field"><label>GST Supply Type</label><select id="oSupplyType"><option value="intra_state">Intra-State (CGST+SGST)</option><option value="inter_state">Inter-State (IGST)</option></select></div>
             </div>
             <div id="oDistBillingBox" class="kyb-box" style="margin-bottom:10px;">
-              <h4>Distributor Proforma Header (Not Medistore)</h4>
+              <h4>Distributor Proforma Header (Default: Paired Distributor)</h4>
               <div class="row-2"><div class="field"><label>Distributor Firm Name</label><input id="oDistIssuerName" type="text" /></div><div class="field"><label>Distributor GSTIN</label><input id="oDistIssuerGst" type="text" /></div></div>
               <div class="field"><label>Distributor Address</label><input id="oDistIssuerAddr" type="text" /></div>
             </div>
@@ -154,7 +173,10 @@ document.getElementById('appRoot').innerHTML = `
             <div class="row-2"><div class="field"><label>Hand Slip No.</label><input id="oHandBill" type="text" /></div><div class="field"><label>Notes</label><input id="oNotes" type="text" /></div></div>
             <button type="submit" class="btn-primary">Confirm Order / Generate Proforma</button>
           </form>
-          <h2 style="margin-top:18px;">Recent Orders & Bills</h2>
+          <div class="card-header" style="margin-top:18px;">
+            <h2>Recent Orders & Bills</h2>
+            <input type="text" placeholder="Filter orders/bills..." oninput="filterHtmlTable('ordersTable', this.value)" style="width:165px;padding:5px 9px;" />
+          </div>
           <div style="overflow-x:auto;">
             <table><thead><tr><th>Order</th><th>Client & Scheme</th><th>Template / Bill</th><th>Total</th><th>Action</th></tr></thead><tbody id="ordersTable"></tbody></table>
           </div>
