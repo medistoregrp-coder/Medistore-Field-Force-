@@ -133,16 +133,6 @@
     }
     .btn-primary:hover { background: #047857; }
     .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-    .link-wrap { text-align: center; margin-top: 14px; }
-    .btn-link {
-      background: none;
-      border: none;
-      color: #047857;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      text-decoration: underline;
-    }
     .hidden { display: none !important; }
     .alert {
       padding: 12px 14px;
@@ -162,8 +152,9 @@
     .footer-note {
       margin-top: 16px;
       text-align: center;
-      font-size: 11px;
-      color: #64748b;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
     }
   </style>
 </head>
@@ -188,34 +179,29 @@
         </button>
       </div>
 
-      <!-- Company-Issued Accounts Only (No Self-Registration) -->
+      <!-- Company-Issued Credentials Only -->
       <form id="loginForm" onsubmit="handleLogin(event)">
         <div>
           <span id="portalBadge" class="portal-badge">Internal Team & Admin Access</span>
         </div>
         <div class="field">
-          <label id="emailLabel">Work Email</label>
+          <label id="emailLabel">Company Login ID (Email)</label>
           <input id="loginEmail" type="email" required placeholder="crm@tamzgroup.in" />
         </div>
         <div class="field">
-          <label>Password</label>
+          <label>Company-Issued Password</label>
           <input id="loginPassword" type="password" required placeholder="••••••••" />
         </div>
         <button type="submit" id="loginBtn" class="btn-primary">Sign In to Team CRM</button>
-        <div class="link-wrap">
-          <button type="button" onclick="handleForgotPassword()" class="btn-link">
-            First time / Forgot password? Send setup link
-          </button>
-        </div>
         <div class="footer-note">
-          Authorized access only. IDs are issued exclusively by Tamz Group Admin.
+          Credentials are issued exclusively by Tamz Group Admin / HR.
         </div>
       </form>
 
-      <!-- Set Password Form (Shown automatically from Invite / Recovery links) -->
+      <!-- Set Password Form (Shown only if Super Admin opens an invite link) -->
       <form id="setPasswordForm" onsubmit="handleSetPassword(event)" class="hidden">
         <div class="alert">
-          Welcome! Set your password below to activate your account.
+          Welcome! Set your Super Admin password below to activate your account.
         </div>
         <div class="field">
           <label>New Password</label>
@@ -229,7 +215,6 @@
   <script>
     const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
-    const SITE_URL = 'https://' + 'crm.tamzgroup.in';
     let sb = null;
     let selectedPortal = 'team';
 
@@ -254,8 +239,8 @@
       badge.className = isTeam ? 'portal-badge' : 'portal-badge partner';
 
       document.getElementById('emailLabel').textContent = isTeam
-        ? 'Work Email'
-        : 'Partner / Stockist Email';
+        ? 'Company Login ID (Email)'
+        : 'Partner / Stockist Login ID';
       document.getElementById('loginEmail').placeholder = isTeam
         ? 'crm@tamzgroup.in'
         : 'stockist@partner.com';
@@ -329,18 +314,6 @@
       } else if (data && data.user) {
         await routeUserByRole(data.user.id);
       }
-    }
-
-    async function handleForgotPassword() {
-      if (!sb) { showAlert('Still loading connection, try again in 2 seconds.', true); return; }
-      const email = document.getElementById('loginEmail').value.trim();
-      if (!email) {
-        showAlert('Enter your email in the Email box first, then click this link.', true);
-        return;
-      }
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
-      if (error) showAlert(error.message, true);
-      else showAlert('Password setup link sent! Check your inbox for ' + email);
     }
 
     async function handleSetPassword(e) {
