@@ -1,3 +1,5 @@
+let orderCart = [];
+
 function handleCatalogUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -25,7 +27,7 @@ async function loadProducts() {
     const catLink = pr.catalog_url ? '<a href="' + pr.catalog_url + '" target="_blank" style="color:#059669;font-weight:800;">View Catalog ↗</a>' : '—';
     const delBtn = isVpOrSuper ? '<button class="btn-sm btn-del" onclick="removeProduct(\'' + pr.id + '\')">Remove</button>' : '—';
     return '<tr>' +
-      '<td>' + pr.sector + '<br><small>' + (pr.sku_code || '') + '</small></td>' +
+      '<td>' + pr.sector + '<br><small>' + (pr.sku_code || '') + ' | HSN: ' + (pr.hsn_code || '3004') + '</small></td>' +
       '<td><strong>' + pr.name + '</strong><br><small>Master Stock: ' + (pr.master_stock_qty || 0) + '</small></td>' +
       '<td>MRP: ₹' + pr.mrp + '<br>Ret: ₹' + pr.retail_rate + ' | Dist: ₹' + pr.distributor_rate + '</td>' +
       '<td>' + catLink + '</td>' +
@@ -70,6 +72,7 @@ async function removeProduct(prodId) {
   else { notify('Product removed.'); loadProducts(); }
 }
 
+// --- MULTI-ITEM ORDER CART ---
 function updateOrderRate() {
   const party = allParties.find(p => p.id === document.getElementById('oParty').value);
   const prod = allProducts.find(p => p.id === document.getElementById('oProduct').value);
@@ -79,21 +82,75 @@ function updateOrderRate() {
 
   const isWholesale = ['wholesale', 'distributor'].includes(party.business_type);
   const rate = isWholesale ? prod.distributor_rate : prod.retail_rate;
-  const total = (rate * qty).toFixed(2);
-  const routeTarget = isWholesale ? 'Routed to ACCOUNTS for Official Medistore Bill' : 'Routed to ASSIGNED DISTRIBUTOR';
-  box.textContent = 'Rate: ₹' + rate + ' × ' + qty + ' = ₹' + total + ' | ' + routeTarget;
+  const lineTotal = (rate * qty).toFixed(2);
+  const routeTarget = isWholesale ? 'Routed to ACCOUNTS for Medistore GST Bill' : 'Routed to ASSIGNED DISTRIBUTOR';
+  box.textContent = 'Selected Item: ₹' + rate + ' × ' + qty + ' = ₹' + lineTotal + ' | ' + routeTarget;
+}
+
+function addItemToOrderCart() {
+  const party = allParties.find(p => p.id === document.getElementById('oParty').value);
+  const prod = allProducts.find(p => p.id === document.getElementById('oProduct').value);
+  const qty = parseInt(document.getElementById('oQty').value) || 1;
+  if (!party || !prod) { notify('Select a client and product first.', true); return; }
+
+  const isWholesale = ['wholesale', 'distributor'].includes(party.business_type);
+  const rate = isWholesale ? Number(prod.distributor_rate) : Number(prod.retail_rate);
+
+  const existing = orderCart.find(item => item.product_id === prod.id);
+  if (existing) {
+    existing.qty += qty;
+    existing.line_total = existing.qty * existing.rate;
+  } else {
+    orderCart.push({
+      product_id: prod.id,
+      name: prod.name,
+      unit: prod.unit,
+      qty: qty,
+      rate: rate,
+      line_total: rate * qty
+    });
+  }
+  renderOrderCart();
+}
+
+function removeCartItem(index) {
+  orderCart.splice(index, 1);
+  renderOrderCart();
+}
+
+function renderOrderCart() {
+  const tbody = document.getElementById('orderCartTable');
+  const totalEl = document.getElementById('orderCartGrandTotal');
+  if (!tbody) return;
+
+  if (orderCart.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4">Cart empty — click "+ Add Item to Cart" or submit single item directly.</td></tr>';
+    if (totalEl) totalEl.textContent = '₹0.00';
+    return;
+  }
+
+  let grand = 0;
+  tbody.innerHTML = orderCart.map((item, idx) => {
+    grand += item.line_total;
+    return '<tr><td>' + item.name + '</td><td>' + item.qty + ' ' + item.unit + '</td><td>₹' + item.line_total.toFixed(2) + '</td>' +
+      '<td><button type="button" class="btn-sm btn-del" onclick="removeCartItem(' + idx + ')">✕</button></td></tr>';
+  }).join('');
+  if (totalEl) totalEl.textContent = '₹' + grand.toFixed(2);
 }
 
 async function submitOrder(e) {
   e.preventDefault();
   const party = allParties.find(p => p.id === document.getElementById('oParty').value);
-  const prod = allProducts.find(p => p.id === document.getElementById('oProduct').value);
-  const qty = parseInt(document.getElementById('oQty').value) || 1;
-  if (!party || !prod) return;
+  if (!party) return;
+
+  // If cart is empty, automatically use the currently selected dropdown item
+  if (orderCart.length === 0) {
+    addItemToOrderCart();
+    if (orderCart.length === 0) return;
+  }
 
   const isWholesale = ['wholesale', 'distributor'].includes(party.business_type);
-  const rate = isWholesale ? prod.distributor_rate : prod.retail_rate;
-  const total = rate * qty;
+  const grandTotal = orderCart.reduce((s, it) => s + it.line_total, 0);
 
   const { data: order, error } = await sb.from('orders').insert({
     company_id: currentProfile.company_id,
@@ -102,14 +159,24 @@ async function submitOrder(e) {
     distributor_id: isWholesale ? null : party.assigned_distributor_id,
     order_channel: isWholesale ? 'direct_wholesale_accounts' : 'retail_via_distributor',
     hand_bill_no: document.getElementById('oHandBill').value.trim() || null,
-    total_amount: total,
+    total_amount: grandTotal,
     notes: document.getElementById('oNotes').value.trim() || null
   }).select().single();
 
   if (error) { notify(error.message, true); return; }
 
-  await sb.from('order_items').insert({ order_id: order.id, product_id: prod.id, qty: qty, rate: rate, line_total: total });
-  notify('Order ' + order.order_no + ' booked!');
+  const lineRows = orderCart.map(it => ({
+    order_id: order.id,
+    product_id: it.product_id,
+    qty: it.qty,
+    rate: it.rate,
+    line_total: it.line_total
+  }));
+
+  await sb.from('order_items').insert(lineRows);
+  notify('Multi-item Order ' + order.order_no + ' (' + orderCart.length + ' items, ₹' + grandTotal.toFixed(2) + ') booked!');
+  orderCart = [];
+  renderOrderCart();
   e.target.reset();
   loadOrders();
 }
