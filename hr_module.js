@@ -1,0 +1,166 @@
+let pendingTadaReceipt = null;
+
+function handleTadaReceiptUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (file.size > 1500 * 1024) {
+    notify('Upload a receipt photo/PDF under 1.5 MB.', true);
+    e.target.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => { pendingTadaReceipt = reader.result; };
+  reader.readAsDataURL(file);
+}
+
+async function initHrAndStockModule() {
+  if (!currentProfile) return;
+  const r = currentProfile.role;
+
+  // Channel Partners & Stockists NEVER see HR
+  const isPartner = ['channel_partner', 'stockist'].includes(r);
+  if (!isPartner) document.getElementById('navHr').classList.remove('hidden');
+
+  const canSeeStock = ['super_admin', 'vp', 'accounts_manager', 'accounts', 'logistics_manager', 'logistics', 'channel_partner', 'stockist'].includes(r);
+  if (canSeeStock) document.getElementById('navStock').classList.remove('hidden');
+
+  if (['super_admin', 'vp'].includes(r)) {
+    document.getElementById('vpSalaryCard').classList.remove('hidden');
+    document.getElementById('masterStockCard').classList.remove('hidden');
+  }
+
+  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
+    const bCard = document.getElementById('broadcastCard');
+    if (bCard) bCard.classList.remove('hidden');
+  }
+
+  if (!isPartner) await loadHrAndTada();
+  await loadNotifications();
+  if (canSeeStock) await loadStockInventory();
+}
+
+async function sendBroadcastAlert(e) {
+  e.preventDefault();
+  const { error } = await sb.from('notifications').insert({
+    company_id: currentProfile.company_id, recipient_id: null, sender_id: currentProfile.id,
+    title: document.getElementById('bcTitle').value.trim(), body: document.getElementById('bcBody').value.trim(), category: 'broadcast'
+  });
+  if (error) notify(error.message, true);
+  else { notify('Flash broadcast published!'); e.target.reset(); loadNotifications(); }
+}
+
+async function loadNotifications() {
+  const { data } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(15);
+  const list = data || [];
+  const badge = document.getElementById('notifCountBadge');
+  if (badge) badge.textContent = list.filter(n => !n.is_read).length;
+
+  const latestBc = list.find(n => n.category === 'broadcast' || n.recipient_id === null);
+  const flashBar = document.getElementById('flashBroadcastBar');
+  const flashText = document.getElementById('flashBroadcastText');
+  if (flashBar && flashText && latestBc) {
+    flashText.textContent = '📢 ' + latestBc.title + ': ' + latestBc.body;
+    flashBar.classList.remove('hidden');
+  }
+
+  const box = document.getElementById('notifListBox');
+  if (!box) return;
+  box.innerHTML = list.map(n =>
+    '<div style="padding:10px;border-left:4px solid ' + (n.is_read ? '#cbd5e1' : '#10b981') + ';background:#f8fafc;border-radius:8px;margin-bottom:8px;">' +
+    '<strong>' + n.title + '</strong> <small>(' + new Date(n.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) + ')</small>' +
+    '<div style="font-size:12.5px;margin-top:3px;">' + n.body + '</div></div>'
+  ).join('') || '<p style="font-size:13px;color:#64748b;">No notifications yet.</p>';
+}
+
+async function markAllNotificationsRead() {
+  await sb.from('notifications').update({ is_read: true }).eq('recipient_id', currentProfile.id);
+  loadNotifications();
+}
+
+async function submitLeaveRequest(e) {
+  e.preventDefault();
+  const { error } = await sb.from('leave_requests').insert({
+    company_id: currentProfile.company_id, user_id: currentProfile.id,
+    leave_type: document.getElementById('lvType').value, from_date: document.getElementById('lvFrom').value,
+    to_date: document.getElementById('lvTo').value, reason: document.getElementById('lvReason').value.trim()
+  });
+  if (error) notify(error.message, true);
+  else { notify('Leave submitted!'); e.target.reset(); loadHrAndTada(); }
+}
+
+async function submitTadaClaim(e) {
+  e.preventDefault();
+  const { error } = await sb.from('tada_claims').insert({
+    company_id: currentProfile.company_id, user_id: currentProfile.id,
+    claim_date: document.getElementById('tdDate').value, travel_km: parseFloat(document.getElementById('tdKm').value) || 0,
+    ta_amount: parseFloat(document.getElementById('tdTa').value) || 0, da_amount: parseFloat(document.getElementById('tdDa').value) || 0,
+    remarks: document.getElementById('tdRemarks').value.trim(), receipt_url: pendingTadaReceipt
+  });
+  if (error) notify(error.message, true);
+  else { notify('TA/DA report & receipt submitted!'); pendingTadaReceipt = null; e.target.reset(); loadHrAndTada(); }
+}
+
+async function saveSalaryRecord(e) {
+  e.preventDefault();
+  const basic = parseFloat(document.getElementById('salBasic').value) || 0;
+  const inc = parseFloat(document.getElementById('salInc').value) || 0;
+  const tada = parseFloat(document.getElementById('salTada').value) || 0;
+  const { error } = await sb.from('salary_records').insert({
+    company_id: currentProfile.company_id, user_id: document.getElementById('salUser').value,
+    month_label: document.getElementById('salMonth').value.trim(), basic_salary: basic,
+    incentive: inc, tada_payout: tada, net_paid: basic + inc + tada, created_by: currentProfile.id
+  });
+  if (error) notify(error.message, true);
+  else { notify('Payroll saved!'); e.target.reset(); loadHrAndTada(); }
+}
+
+async function loadHrAndTada() {
+  const r = currentProfile.role;
+  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
+  const salSelect = document.getElementById('salUser');
+  if (salSelect && visibleProfiles.length > 0) salSelect.innerHTML = visibleProfiles.map(u => '<option value="' + u.id + '">' + u.full_name + '</option>').join('');
+
+  const { data: leaves } = await sb.from('leave_requests').select('*').order('created_at', { ascending: false });
+  const canApproveLeave = ['super_admin', 'vp', 'hr'].includes(r);
+  const lvTbody = document.getElementById('leavesTable');
+  if (lvTbody) {
+    lvTbody.innerHTML = (leaves || []).map(l => {
+      const btns = (canApproveLeave && l.status === 'pending')
+        ? '<button class="btn-sm btn-view" onclick="decideLeave(\'' + l.id + '\',\'approved\')">Approve</button><button class="btn-sm btn-del" onclick="decideLeave(\'' + l.id + '\',\'rejected\')">Reject</button>'
+        : l.status.toUpperCase();
+      return '<tr><td>' + (nameMap[l.user_id] || 'Staff') + '</td><td>' + l.leave_type + '</td><td>' + l.from_date + ' → ' + l.to_date + '</td><td>' + btns + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">No leave records.</td></tr>';
+  }
+
+  const { data: claims } = await sb.from('tada_claims').select('*').order('created_at', { ascending: false });
+  const canVerifyTada = ['super_admin', 'vp', 'hr', 'regional_manager', 'sales_manager'].includes(r);
+  const tdTbody = document.getElementById('tadaTable');
+  if (tdTbody) {
+    tdTbody.innerHTML = (claims || []).map(c => {
+      const total = (Number(c.ta_amount) + Number(c.da_amount)).toFixed(2);
+      const proof = c.receipt_url ? ' <a href="' + c.receipt_url + '" target="_blank" style="color:#059669;font-weight:700;">[Proof ↗]</a>' : '';
+      const btns = (canVerifyTada && c.status === 'pending' && c.user_id !== currentProfile.id)
+        ? '<button class="btn-sm btn-view" onclick="decideTada(\'' + c.id + '\',\'approved\')">Verify</button><button class="btn-sm btn-del" onclick="decideTada(\'' + c.id + '\',\'rejected\')">Reject</button>'
+        : c.status.toUpperCase();
+      return '<tr><td>' + (nameMap[c.user_id] || 'Me') + '</td><td>' + c.claim_date + ' (' + c.travel_km + ' km)' + proof + '</td><td>₹' + total + '</td><td>' + btns + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">No TA/DA claims visible.</td></tr>';
+  }
+
+  const { data: sals } = await sb.from('salary_records').select('*').order('created_at', { ascending: false });
+  const salTbody = document.getElementById('salaryTable');
+  if (salTbody) {
+    salTbody.innerHTML = (sals || []).map(s =>
+      '<tr><td>' + (nameMap[s.user_id] || 'Me') + '</td><td>' + s.month_label + '</td><td>₹' + s.basic_salary + '</td><td>₹' + s.tada_payout + '</td><td><strong>₹' + s.net_paid + '</strong></td></tr>'
+    ).join('') || '<tr><td colspan="5">No salary slips available.</td></tr>';
+  }
+}
+
+async function decideLeave(id, status) {
+  const { error } = await sb.from('leave_requests').update({ status: status, reviewed_by: currentProfile.id }).eq('id', id);
+  if (error) notify(error.message, true); else { notify('Leave ' + status); loadHrAndTada(); }
+}
+
+async function decideTada(id, status) {
+  const { error } = await sb.from('tada_claims').update({ status: status, approved_by: currentProfile.id }).eq('id', id);
+  if (error) notify(error.message, true); else { notify('TA/DA ' + status); loadHrAndTada(); }
+}
