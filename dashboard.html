@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Medistore Field Force — Admin & Team Dashboard</title>
+  <title>Medistore Field Force — Hierarchy CRM & HRMS</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
     body { margin: 0; background: #f0fdf4; color: #0f172a; min-height: 100vh; }
@@ -48,20 +48,20 @@
       background: #f8fafc; color: #064e3b; font-weight: 700; font-size: 13px; cursor: pointer;
     }
     .nav-btn.active { background: #064e3b; color: #ffffff; border-color: #064e3b; }
-    .container { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 20px; }
+    .container { max-width: 1160px; margin: 24px auto; padding: 0 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
     .card {
       background: #ffffff; border: 2px solid #a7f3d0; border-radius: 16px;
-      padding: 20px; box-shadow: 0 6px 20px rgba(6, 78, 59, 0.08);
+      padding: 20px; box-shadow: 0 6px 20px rgba(6, 78, 59, 0.08); margin-bottom: 20px;
     }
     .card h2 { margin: 0 0 14px; font-size: 17px; color: #064e3b; border-bottom: 2px solid #ecfdf5; padding-bottom: 8px; }
     .field { margin-bottom: 12px; }
     label { display: block; font-size: 11px; font-weight: 800; color: #065f46; text-transform: uppercase; margin-bottom: 4px; }
-    input, select {
+    input, select, textarea {
       width: 100%; padding: 10px 12px; border-radius: 8px; border: 2px solid #cbd5e1;
       font-size: 14px; font-weight: 600; color: #0f172a; background: #f8fafc;
     }
-    input:focus, select:focus { border-color: #059669; background: #ffffff; outline: none; }
+    input:focus, select:focus, textarea:focus { border-color: #059669; background: #ffffff; outline: none; }
     .btn-primary {
       background: linear-gradient(135deg, #065f46, #059669); color: #fff; border: none;
       padding: 11px 16px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; width: 100%;
@@ -74,13 +74,20 @@
     .hidden { display: none !important; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th { text-align: left; padding: 10px; background: #ecfdf5; color: #064e3b; font-weight: 800; }
-    td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600; }
-    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; }
-    .badge.active { background: #dcfce7; color: #166534; }
-    .badge.inactive { background: #fee2e2; color: #991b1b; }
-    .btn-sm { padding: 5px 10px; border-radius: 6px; border: none; font-size: 11px; font-weight: 700; cursor: pointer; margin-right: 4px; }
+    td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600; vertical-align: top; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; display: inline-block; }
+    .badge.online { background: #dcfce7; color: #166534; border: 1px solid #22c55e; }
+    .badge.offline { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .badge.disabled { background: #fee2e2; color: #991b1b; }
+    .badge.pending { background: #fef3c7; color: #92400e; }
+    .badge.completed { background: #dcfce7; color: #166534; }
+    .btn-sm { padding: 5px 10px; border-radius: 6px; border: none; font-size: 11px; font-weight: 700; cursor: pointer; margin-right: 4px; margin-bottom: 4px; }
+    .btn-ok { background: #dcfce7; color: #166534; }
     .btn-warn { background: #fef3c7; color: #92400e; }
     .btn-del { background: #fee2e2; color: #991b1b; }
+    .notice-item { background: #ecfdf5; border-left: 4px solid #059669; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+    .notice-item h4 { margin: 0 0 4px; color: #064e3b; font-size: 14px; }
+    .notice-item p { margin: 0; font-size: 13px; color: #334155; }
   </style>
 </head>
 <body>
@@ -100,61 +107,138 @@
   </div>
 
   <div class="nav">
-    <button id="navOverview" class="nav-btn active" onclick="showTab('overview')">Overview & Daily Visits</button>
-    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">Team & Partner IDs (Hierarchy)</button>
+    <button id="navOverview" class="nav-btn active" onclick="showTab('overview')">Work & Field Visits</button>
+    <button id="navTasks" class="nav-btn" onclick="showTab('tasks')">Assigned Tasks & Notices</button>
+    <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">Live HRMS Attendance</button>
+    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">Create & Manage IDs</button>
   </div>
 
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
-    <!-- OVERVIEW & DAILY VISITS TAB -->
+    <!-- TAB 1: WORK & FIELD VISITS -->
     <div id="tabOverview" class="grid-2">
       <div class="card">
-        <h2>Log Field Visit</h2>
+        <h2>Log Daily Work / Field Visit</h2>
         <form onsubmit="addVisit(event)">
           <div class="field">
-            <label>Doctor / Chemist / Stockist Name</label>
-            <input id="visitParty" type="text" required placeholder="e.g. City Medical Store" />
+            <label>Party / Client / Task Subject</label>
+            <input id="visitParty" type="text" required placeholder="e.g. City Medical Store / Dispatch Batch #12" />
           </div>
           <div class="field">
-            <label>Area / Location</label>
-            <input id="visitLocation" type="text" required placeholder="e.g. Sevoke Road, Siliguri" />
+            <label>Area / Department / Location</label>
+            <input id="visitLocation" type="text" required placeholder="e.g. Sevoke Road / Accounts Desk" />
           </div>
           <div class="field">
-            <label>Visit Purpose & Outcome</label>
-            <input id="visitOutcome" type="text" required placeholder="e.g. Order collected / Product demo" />
+            <label>Work Summary & Outcome</label>
+            <input id="visitOutcome" type="text" required placeholder="e.g. Order collected / Invoice cleared" />
           </div>
-          <button type="submit" class="btn-primary">Save Field Visit</button>
+          <button type="submit" class="btn-primary">Save Daily Work</button>
         </form>
       </div>
 
       <div class="card">
-        <h2 id="visitsTitle">My Field Visits</h2>
+        <h2 id="visitsTitle">My Logged Work</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Date</th><th>Party</th><th>Location</th><th>Outcome</th></tr>
+              <tr><th>Date</th><th>Staff</th><th>Party / Subject</th><th>Outcome</th></tr>
             </thead>
             <tbody id="visitsTable">
-              <tr><td colspan="4">Loading visits...</td></tr>
+              <tr><td colspan="4">Loading work logs...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- IN-APP TEAM & PARTNER MANAGEMENT TAB (Super Admin, Local Admin, HR Only) -->
+    <!-- TAB 2: TASKS & HR/ADMIN ANNOUNCEMENTS -->
+    <div id="tabTasks" class="grid-2 hidden">
+      <div class="card" id="assignTaskCard">
+        <h2>Assign Work to Junior</h2>
+        <form onsubmit="assignTask(event)">
+          <div class="field">
+            <label>Select Subordinate / Junior</label>
+            <select id="taskAssignee" required></select>
+          </div>
+          <div class="field">
+            <label>Task Title</label>
+            <input id="taskTitle" type="text" required placeholder="e.g. Follow up with North Bengal Stockists" />
+          </div>
+          <div class="field">
+            <label>Instructions</label>
+            <textarea id="taskDetails" rows="2" placeholder="Details or target notes..."></textarea>
+          </div>
+          <div class="field">
+            <label>Due Date</label>
+            <input id="taskDue" type="date" />
+          </div>
+          <button type="submit" class="btn-primary">Assign Task</button>
+        </form>
+
+        <div id="hrNoticeBox" class="hidden" style="margin-top:24px; border-top:2px solid #ecfdf5; padding-top:16px;">
+          <h2>Post Company Announcement (HR / Admin)</h2>
+          <form onsubmit="postAnnouncement(event)">
+            <div class="field">
+              <label>Announcement Headline</label>
+              <input id="annTitle" type="text" required placeholder="e.g. Monthly Attendance & TA/DA Cutoff" />
+            </div>
+            <div class="field">
+              <label>Message</label>
+              <textarea id="annMessage" rows="2" required placeholder="Notice for all departments..."></textarea>
+            </div>
+            <button type="submit" class="btn-primary">Publish Notice</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Company Announcements</h2>
+        <div id="announcementsList"><p style="font-size:13px;color:#64748b;">No notices yet.</p></div>
+
+        <h2 style="margin-top:20px;">Task Tracker</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Task</th><th>Assigned To</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="tasksTable">
+              <tr><td colspan="4">Loading tasks...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: LIVE HRMS ATTENDANCE (Seniors, Managers, HR, Admins, VP, Super Admin) -->
+    <div id="tabAttendance" class="hidden">
+      <div class="card">
+        <h2>Live HRMS Presence & Login/Logout Attendance (Subordinates Only)</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Staff Name</th><th>Department / Role</th><th>Live Status</th><th>Last Logged In</th><th>Last Logged Out</th></tr>
+            </thead>
+            <tbody id="attendanceTable">
+              <tr><td colspan="5">Loading attendance...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: IN-APP ID CREATION & HIERARCHY MAPPING (Super Admin, VP, Local Admin, HR) -->
     <div id="tabTeam" class="grid-2 hidden">
       <div class="card">
-        <h2>Issue New Team / Partner Login ID</h2>
+        <h2>Issue New Staff / Partner Login ID</h2>
         <form onsubmit="createMember(event)">
           <div class="field">
             <label>Full Name / Firm Name</label>
-            <input id="mName" type="text" required placeholder="e.g. Rahul Sharma / Apex Stockist" />
+            <input id="mName" type="text" required placeholder="e.g. Amit Roy" />
           </div>
           <div class="field">
             <label>Login ID (Email OR 10-Digit Mobile Number)</label>
-            <input id="mLoginId" type="text" required placeholder="9832012345 or rahul@tamzgroup.in" />
+            <input id="mLoginId" type="text" required placeholder="9832012345 or amit@tamzgroup.in" />
           </div>
           <div class="field">
             <label>Mobile Number (Optional if Email used above)</label>
@@ -166,12 +250,12 @@
           </div>
           <div class="field">
             <label>Assigned Role (Hierarchy Enforced)</label>
-            <select id="mRole"></select>
+            <select id="mRole" onchange="filterReportingManagers()"></select>
           </div>
           <div class="field">
-            <label>Reporting Manager (For Sales Reps)</label>
+            <label>Direct Reporting Manager / Senior</label>
             <select id="mManager">
-              <option value="">-- No Manager / Direct --</option>
+              <option value="">-- Direct / Default Higher Authority --</option>
             </select>
           </div>
           <button type="submit" id="createMemberBtn" class="btn-primary">Create ID & Activate Now</button>
@@ -179,11 +263,11 @@
       </div>
 
       <div class="card">
-        <h2>Managed Team, HR & Partners</h2>
+        <h2>Subordinate Directory & Access Control</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Name & Login ID</th><th>Role</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Name & Login ID</th><th>Role & Reports To</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody id="membersTable">
               <tr><td colspan="4">Loading directory...</td></tr>
@@ -199,6 +283,24 @@
     const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
     let sb = null;
     let currentProfile = null;
+    let visibleProfiles = [];
+
+    const ROLE_META = {
+      super_admin: { label: 'Super Admin', rank: 100 },
+      vp: { label: 'VP / Senior Admin', rank: 90 },
+      local_admin: { label: 'Local Admin', rank: 80 },
+      hr: { label: 'HR Manager', rank: 70 },
+      regional_manager: { label: 'Regional Manager', rank: 60 },
+      accounts_manager: { label: 'Accounts Manager', rank: 55 },
+      logistics_manager: { label: 'Logistics Manager', rank: 55 },
+      sales_manager: { label: 'Sales Manager', rank: 50 },
+      senior_sales: { label: 'Senior Sales / Officer', rank: 40 },
+      accounts: { label: 'Accounts Executive', rank: 30 },
+      logistics: { label: 'Logistics Executive', rank: 30 },
+      sales_rep: { label: 'Sales Representative', rank: 20 },
+      channel_partner: { label: 'Channel Partner', rank: 10 },
+      stockist: { label: 'Stockist', rank: 10 }
+    };
 
     function notify(msg, isError) {
       const box = document.getElementById('globalAlert');
@@ -208,37 +310,41 @@
 
     function showTab(tab) {
       document.getElementById('globalAlert').classList.add('hidden');
-      document.getElementById('tabOverview').classList.toggle('hidden', tab !== 'overview');
-      document.getElementById('tabTeam').classList.toggle('hidden', tab !== 'team');
-      document.getElementById('navOverview').classList.toggle('active', tab === 'overview');
-      document.getElementById('navTeam').classList.toggle('active', tab === 'team');
+      ['overview', 'tasks', 'attendance', 'team'].forEach(t => {
+        document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', tab !== t);
+        const nav = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (nav) nav.classList.toggle('active', tab === t);
+      });
     }
 
     async function logout() {
-      if (sb) await sb.auth.signOut();
+      if (sb) {
+        try { await sb.rpc('update_presence', { status_event: 'logout' }); } catch (e) {}
+        await sb.auth.signOut();
+      }
       window.location.href = 'index.html';
     }
 
     function populateAllowedRoles(myRole) {
+      const myRank = ROLE_META[myRole]?.rank || 0;
       const roleSelect = document.getElementById('mRole');
-      const allRoles = [
-        { value: 'sales_rep', label: 'Sales Executive / Field Rep', minCaller: 'hr' },
-        { value: 'manager', label: 'Area / Regional Manager', minCaller: 'hr' },
-        { value: 'channel_partner', label: 'Channel Partner', minCaller: 'hr' },
-        { value: 'stockist', label: 'Stockist', minCaller: 'hr' },
-        { value: 'hr', label: 'HR Manager', minCaller: 'local_admin' },
-        { value: 'local_admin', label: 'Local Admin', minCaller: 'super_admin' },
-        { value: 'super_admin', label: 'Super Admin', minCaller: 'super_admin' }
-      ];
-
-      const allowed = allRoles.filter(r => {
+      const allowed = Object.entries(ROLE_META).filter(([key, meta]) => {
         if (myRole === 'super_admin') return true;
-        if (myRole === 'local_admin') return r.value !== 'super_admin';
-        if (myRole === 'hr') return !['super_admin', 'local_admin', 'hr'].includes(r.value);
-        return false;
+        return meta.rank < myRank;
       });
+      roleSelect.innerHTML = allowed.map(([key, meta]) => `<option value="${key}">${meta.label}</option>`).join('');
+      filterReportingManagers();
+    }
 
-      roleSelect.innerHTML = allowed.map(r => `<option value="${r.value}">${r.label}</option>`).join('');
+    function filterReportingManagers() {
+      const selectedNewRole = document.getElementById('mRole').value;
+      const targetRank = ROLE_META[selectedNewRole]?.rank || 0;
+      const mgrSelect = document.getElementById('mManager');
+
+      // Only show seniors whose rank is strictly higher than the new user's role
+      const eligibleSeniors = visibleProfiles.filter(p => (ROLE_META[p.role]?.rank || 0) > targetRank);
+      mgrSelect.innerHTML = '<option value="">-- Direct / Higher Authority Default --</option>' +
+        eligibleSeniors.map(s => `<option value="${s.id}">${s.full_name} (${ROLE_META[s.role]?.label || s.role})</option>`).join('');
     }
 
     async function boot() {
@@ -258,34 +364,88 @@
       }
 
       currentProfile = profile;
+      const myRank = ROLE_META[profile.role]?.rank || 0;
+
+      // Mark user online in HRMS presence
+      await sb.rpc('update_presence', { status_event: 'login' });
+      setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }); }, 60000);
+
       const displayId = profile.phone || profile.email;
       document.getElementById('welcomeText').textContent = (profile.full_name || 'User') + ' (' + displayId + ')';
-      document.getElementById('roleBadge').textContent = profile.role.replace('_', ' ');
+      document.getElementById('roleBadge').textContent = ROLE_META[profile.role]?.label || profile.role;
 
-      if (['super_admin', 'local_admin', 'hr', 'manager'].includes(profile.role)) {
-        document.getElementById('visitsTitle').textContent = 'Team & Field Visits';
+      // Load all profiles permitted by strict RLS (automatically hides seniors!)
+      const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+      visibleProfiles = profiles || [];
+
+      const juniors = visibleProfiles.filter(p => p.id !== currentProfile.id);
+
+      // Show Live HRMS Attendance tab to anyone who supervises juniors (Senior Sales & above)
+      if (myRank >= 40) {
+        document.getElementById('navAttendance').classList.remove('hidden');
+        document.getElementById('visitsTitle').textContent = 'Subordinate & Team Work Logs';
+        renderAttendance();
       }
 
-      if (['super_admin', 'local_admin', 'hr'].includes(profile.role)) {
+      // Show Create & Manage IDs tab to Super Admin, VP, Local Admin, and HR
+      if (['super_admin', 'vp', 'local_admin', 'hr'].includes(profile.role)) {
         document.getElementById('navTeam').classList.remove('hidden');
+        document.getElementById('hrNoticeBox').classList.remove('hidden');
         populateAllowedRoles(profile.role);
-        loadMembers();
+        renderMembers();
       }
+
+      // Populate Task Assignee dropdown with juniors only
+      const taskSelect = document.getElementById('taskAssignee');
+      if (juniors.length === 0) {
+        document.getElementById('assignTaskCard').querySelector('form').classList.add('hidden');
+      } else {
+        taskSelect.innerHTML = juniors.map(j =>
+          `<option value="${j.id}">${j.full_name} — ${ROLE_META[j.role]?.label || j.role}</option>`
+        ).join('');
+      }
+
       loadVisits();
+      loadTasks();
+      loadAnnouncements();
+    }
+
+    function formatTime(ts) {
+      if (!ts) return '—';
+      return new Date(ts).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function renderAttendance() {
+      const tbody = document.getElementById('attendanceTable');
+      const staff = visibleProfiles.filter(p => p.id !== currentProfile.id);
+      if (staff.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5">No subordinates assigned under your hierarchy yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = staff.map(s => `
+        <tr>
+          <td>${s.full_name || 'User'}</td>
+          <td>${ROLE_META[s.role]?.label || s.role}</td>
+          <td><span class="badge ${s.is_online ? 'online' : 'offline'}">${s.is_online ? '● Logged In' : '○ Logged Out'}</span></td>
+          <td>${formatTime(s.last_login_at)}</td>
+          <td>${formatTime(s.last_logout_at)}</td>
+        </tr>
+      `).join('');
     }
 
     async function loadVisits() {
-      const { data } = await sb.from('daily_visits').select('*').order('created_at', { ascending: false }).limit(25);
+      const { data } = await sb.from('daily_visits').select('*').order('created_at', { ascending: false }).limit(30);
       const tbody = document.getElementById('visitsTable');
       if (!data || data.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4">No field visits logged yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4">No work logs recorded yet.</td></tr>';
         return;
       }
+      const nameMap = Object.fromEntries(visibleProfiles.map(p => [p.id, p.full_name]));
       tbody.innerHTML = data.map(v => `
         <tr>
           <td>${v.visit_date || ''}</td>
-          <td>${v.party_name}</td>
-          <td>${v.location || ''}</td>
+          <td>${nameMap[v.user_id] || 'Staff'}</td>
+          <td>${v.party_name}<br><small style="color:#64748b">${v.location || ''}</small></td>
           <td>${v.outcome || ''}</td>
         </tr>
       `).join('');
@@ -302,33 +462,99 @@
       });
       if (error) notify(error.message, true);
       else {
-        notify('Field visit saved!');
+        notify('Work log saved!');
         e.target.reset();
         loadVisits();
       }
     }
 
-    async function loadMembers() {
-      // RLS automatically filters out anyone above the logged-in user's hierarchy!
-      const { data } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+    async function assignTask(e) {
+      e.preventDefault();
+      const { error } = await sb.from('tasks').insert({
+        company_id: currentProfile.company_id,
+        assigned_by: currentProfile.id,
+        assigned_to: document.getElementById('taskAssignee').value,
+        title: document.getElementById('taskTitle').value.trim(),
+        details: document.getElementById('taskDetails').value.trim(),
+        due_date: document.getElementById('taskDue').value || null
+      });
+      if (error) notify(error.message, true);
+      else {
+        notify('Task assigned to junior!');
+        e.target.reset();
+        loadTasks();
+      }
+    }
+
+    async function loadTasks() {
+      const { data } = await sb.from('tasks').select('*').order('created_at', { ascending: false });
+      const tbody = document.getElementById('tasksTable');
+      if (!data || data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4">No tasks assigned yet.</td></tr>';
+        return;
+      }
+      const nameMap = Object.fromEntries(visibleProfiles.map(p => [p.id, p.full_name]));
+      tbody.innerHTML = data.map(t => `
+        <tr>
+          <td>${t.title}<br><small style="color:#64748b">${t.details || ''}</small></td>
+          <td>${nameMap[t.assigned_to] || 'You'}</td>
+          <td><span class="badge ${t.status === 'completed' ? 'completed' : 'pending'}">${t.status}</span></td>
+          <td>
+            ${t.status !== 'completed' ? `<button class="btn-sm btn-ok" onclick="completeTask('${t.id}')">Mark Done</button>` : '✓'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function completeTask(taskId) {
+      const { error } = await sb.from('tasks').update({ status: 'completed' }).eq('id', taskId);
+      if (error) notify(error.message, true);
+      else loadTasks();
+    }
+
+    async function postAnnouncement(e) {
+      e.preventDefault();
+      const { error } = await sb.from('announcements').insert({
+        company_id: currentProfile.company_id,
+        created_by: currentProfile.id,
+        title: document.getElementById('annTitle').value.trim(),
+        message: document.getElementById('annMessage').value.trim()
+      });
+      if (error) notify(error.message, true);
+      else {
+        notify('Company announcement posted!');
+        e.target.reset();
+        loadAnnouncements();
+      }
+    }
+
+    async function loadAnnouncements() {
+      const { data } = await sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(5);
+      const box = document.getElementById('announcementsList');
+      if (!data || data.length === 0) return;
+      box.innerHTML = data.map(a => `
+        <div class="notice-item">
+          <h4>${a.title}</h4>
+          <p>${a.message}</p>
+        </div>
+      `).join('');
+    }
+
+    function renderMembers() {
       const tbody = document.getElementById('membersTable');
-      const mgrSelect = document.getElementById('mManager');
-      if (!data) return;
+      const nameMap = Object.fromEntries(visibleProfiles.map(p => [p.id, p.full_name]));
 
-      const managers = data.filter(m => ['manager', 'local_admin', 'super_admin'].includes(m.role));
-      mgrSelect.innerHTML = '<option value="">-- No Manager / Direct --</option>' +
-        managers.map(m => `<option value="${m.id}">${m.full_name} (${m.role.replace('_', ' ')})</option>`).join('');
-
-      tbody.innerHTML = data.map(m => {
+      tbody.innerHTML = visibleProfiles.map(m => {
         const loginShown = m.email.endsWith('@mobile.tamzgroup.in')
           ? (m.phone || m.email.split('@')[0])
           : (m.phone ? `${m.email} / ${m.phone}` : m.email);
+        const managerName = m.reports_to ? (nameMap[m.reports_to] || 'Senior Authority') : 'Default Senior Chain';
 
         return `
           <tr>
             <td>${m.full_name || 'User'}<br><small style="color:#64748b">${loginShown}</small></td>
-            <td>${m.role.replace('_', ' ')}</td>
-            <td><span class="badge ${m.is_active ? 'active' : 'inactive'}">${m.is_active ? 'Active' : 'Disabled'}</span></td>
+            <td>${ROLE_META[m.role]?.label || m.role}<br><small style="color:#047857">Reports to: ${managerName}</small></td>
+            <td><span class="badge ${m.is_active ? 'online' : 'disabled'}">${m.is_active ? 'Active' : 'Disabled'}</span></td>
             <td>
               ${m.id !== currentProfile.id ? `
                 <button class="btn-sm btn-warn" onclick="manageMember('${m.id}', 'toggle_active')">${m.is_active ? 'Disable' : 'Enable'}</button>
@@ -360,21 +586,27 @@
       if (error) {
         notify(error.message, true);
       } else {
-        notify('Account created! They can log in immediately using their Email/Mobile and Password.');
+        notify('Account created! They can log in immediately using their Email/Mobile Number and Password.');
         e.target.reset();
-        loadMembers();
+        const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+        visibleProfiles = profiles || [];
+        renderMembers();
+        renderAttendance();
       }
       btn.disabled = false;
       btn.textContent = 'Create ID & Activate Now';
     }
 
     async function manageMember(id, action) {
-      if (action === 'delete' && !confirm('Permanently remove this member and their login ID?')) return;
+      if (action === 'delete' && !confirm('Permanently remove this user and their login ID?')) return;
       const { error } = await sb.rpc('admin_manage_member', { target_user_id: id, action_type: action });
       if (error) notify(error.message, true);
       else {
         notify('Member updated.');
-        loadMembers();
+        const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+        visibleProfiles = profiles || [];
+        renderMembers();
+        renderAttendance();
       }
     }
 
