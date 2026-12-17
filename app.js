@@ -267,7 +267,7 @@ async function loadParties() {
       '<td>' + p.owner_name + '<br><small style="color:#64748b">' + p.phone + '</small></td>' +
       '<td><small>GST: ' + (p.gst_no || '—') + '</small><br><small>FSSAI: ' + (p.fssai_no || '—') + '</small></td>' +
       '<td><small>By: ' + (nameMap[p.created_by] || 'Rep') + '</small><br><small style="color:#047857">Owner: ' + (nameMap[p.assigned_rep_id] || 'Rep') + '</small></td>' +
-      '<td><button class="btn-sm btn-view" onclick="openPartyModal(\'' + p.id + '\')">Details / Transfer</button></td>' +
+      '<td><button class="btn-sm btn-view" onclick="openPartyModal(\'' + p.id + '\')">Details / Assign</button></td>' +
       '</tr>';
   }).join('');
 }
@@ -304,12 +304,17 @@ function openPartyModal(partyId) {
 
   document.getElementById('pmDetailsGrid').innerHTML = html;
 
-  const canTransfer = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager'].includes(currentProfile.role);
+  // Direct Ladder Assignment: Super Admin, VP, Local Admin, Regional Manager, Sales Manager assign directly without needing lower approval!
+  const directAssignRoles = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager'];
   const transferBox = document.getElementById('managerTransferBox');
-  if (canTransfer) {
+
+  if (directAssignRoles.includes(currentProfile.role)) {
     transferBox.classList.remove('hidden');
-    const reps = visibleProfiles.filter(u => ['sales_rep', 'senior_sales'].includes(u.role));
-    document.getElementById('transferRepSelect').innerHTML = reps.map(r =>
+    transferBox.querySelector('h4').textContent = 'Direct Authority Assignment (No Lower Approval Required)';
+    const assignableStaff = visibleProfiles.filter(u =>
+      ['sales_rep', 'senior_sales', 'sales_manager', 'regional_manager'].includes(u.role)
+    );
+    document.getElementById('transferRepSelect').innerHTML = assignableStaff.map(r =>
       '<option value="' + r.id + '">' + r.full_name + ' (' + (ROLE_META[r.role]?.label || r.role) + ')</option>'
     ).join('');
   } else {
@@ -325,7 +330,7 @@ async function confirmPartyTransfer() {
   const { error } = await sb.rpc('manager_transfer_party', { target_party_id: selectedPartyForModal.id, new_rep_id: newRepId });
   if (error) notify(error.message, true);
   else {
-    notify('Party ownership transferred with Manager approval!');
+    notify('Party assigned directly!');
     closePartyModal();
     loadParties();
   }
