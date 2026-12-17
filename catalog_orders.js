@@ -14,27 +14,72 @@ function handleCatalogUpload(e) {
   reader.readAsDataURL(file);
 }
 
+// Pre-designed Rate & GST Formula Calculator in Add Product Form
+function previewProductFormula() {
+  const mrp = parseFloat(document.getElementById('prMrp')?.value) || 0;
+  const gst = parseFloat(document.getElementById('prGst')?.value) || 0;
+  const mode = document.getElementById('prTaxMode')?.value || 'exclusive';
+  const retInput = document.getElementById('prRetail');
+  const distInput = document.getElementById('prDist');
+
+  if (mrp > 0 && retInput && !retInput.dataset.manual) {
+    // Standard Pharma/FMCG formula: Retail = MRP - 20%, Distributor = Retail - 10%
+    const calcRet = (mrp * 0.80).toFixed(2);
+    const calcDist = (Number(calcRet) * 0.90).toFixed(2);
+    retInput.value = calcRet;
+    distInput.value = calcDist;
+  }
+  const rVal = parseFloat(retInput?.value) || 0;
+  const dVal = parseFloat(distInput?.value) || 0;
+  const preview = document.getElementById('productFormulaPreview');
+  if (preview) {
+    const netDist = mode === 'exclusive' ? (dVal * (1 + gst / 100)).toFixed(2) : dVal.toFixed(2);
+    preview.textContent = 'GST ' + gst + '% (' + mode.toUpperCase() + ') | Net Distributor Landing w/ GST: ₹' + netDist;
+  }
+}
+
 async function loadProducts() {
   const { data } = await sb.from('products').select('*').eq('is_active', true).order('name');
   allProducts = data || [];
-  const isVpOrSuper = ['super_admin', 'vp'].includes(currentProfile.role);
 
   document.getElementById('oProduct').innerHTML = allProducts.map(pr =>
-    '<option value="' + pr.id + '">[' + pr.sector + '] ' + pr.name + ' (' + pr.unit + ')</option>'
+    '<option value="' + pr.id + '">[' + pr.sector + '] ' + pr.name + ' (GST ' + (pr.gst_pct || 12) + '%)</option>'
   ).join('');
 
-  document.getElementById('productsTable').innerHTML = allProducts.map(pr => {
-    const catLink = pr.catalog_url ? '<a href="' + pr.catalog_url + '" target="_blank" style="color:#059669;font-weight:800;">View Catalog ↗</a>' : '—';
+  renderFilteredCatalog();
+  updateOrderRate();
+}
+
+function renderFilteredCatalog() {
+  const catFilter = document.getElementById('catalogCategoryFilter')?.value || 'all';
+  const searchTxt = (document.getElementById('catalogSearchInput')?.value || '').toLowerCase().trim();
+  const isVpOrSuper = ['super_admin', 'vp'].includes(currentProfile.role);
+
+  const filtered = allProducts.filter(pr => {
+    const matchCat = catFilter === 'all' || (pr.sector || '').toLowerCase() === catFilter.toLowerCase();
+    const matchTxt = !searchTxt || (pr.name || '').toLowerCase().includes(searchTxt) || (pr.product_details || '').toLowerCase().includes(searchTxt) || (pr.active_scheme || '').toLowerCase().includes(searchTxt);
+    return matchCat && matchTxt;
+  });
+
+  const tbody = document.getElementById('productsTable');
+  if (!tbody) return;
+  if (filtered.length === 0) { tbody.innerHTML = '<tr><td colspan="7">No products match this category/filter.</td></tr>'; return; }
+
+  tbody.innerHTML = filtered.map(pr => {
+    const catLink = pr.catalog_url ? '<a href="' + pr.catalog_url + '" target="_blank" style="color:#059669;font-weight:800;">View File ↗</a>' : '—';
     const delBtn = isVpOrSuper ? '<button class="btn-sm btn-del" onclick="removeProduct(\'' + pr.id + '\')">Remove</button>' : '—';
+    const gstText = (pr.gst_pct || 12) + '% (' + (pr.tax_mode === 'inclusive' ? 'Incl.' : '+GST') + ')';
+
     return '<tr>' +
-      '<td>' + pr.sector + '<br><small>' + (pr.sku_code || '') + ' | HSN: ' + (pr.hsn_code || '3004') + '</small></td>' +
-      '<td><strong>' + pr.name + '</strong><br><small>Master Stock: ' + (pr.master_stock_qty || 0) + '</small></td>' +
+      '<td><span class="badge retail">' + pr.sector + '</span><br><small>HSN: ' + (pr.hsn_code || '3004') + '</small></td>' +
+      '<td><strong>' + pr.name + '</strong><br><small style="color:#475569;">' + (pr.product_details || 'Standard Pack') + '</small></td>' +
       '<td>MRP: ₹' + pr.mrp + '<br>Ret: ₹' + pr.retail_rate + ' | Dist: ₹' + pr.distributor_rate + '</td>' +
+      '<td><strong>' + gstText + '</strong></td>' +
+      '<td><span class="badge wholesale">' + (pr.active_scheme || 'No Scheme') + '</span></td>' +
       '<td>' + catLink + '</td>' +
       '<td>' + delBtn + '</td>' +
       '</tr>';
   }).join('');
-  updateOrderRate();
 }
 
 async function addProduct(e) {
@@ -46,11 +91,16 @@ async function addProduct(e) {
     company_id: currentProfile.company_id,
     sector: document.getElementById('prSector').value,
     sku_code: document.getElementById('prSku').value.trim(),
+    hsn_code: document.getElementById('prHsn').value.trim() || '3004',
     name: document.getElementById('prName').value.trim(),
+    product_details: document.getElementById('prDetails').value.trim() || null,
+    active_scheme: document.getElementById('prScheme').value.trim() || null,
     unit: document.getElementById('prUnit').value.trim(),
     mrp: parseFloat(document.getElementById('prMrp').value),
     retail_rate: parseFloat(document.getElementById('prRetail').value),
     distributor_rate: parseFloat(document.getElementById('prDist').value),
+    gst_pct: parseFloat(document.getElementById('prGst').value) || 12,
+    tax_mode: document.getElementById('prTaxMode').value,
     master_stock_qty: parseInt(document.getElementById('prStock').value) || 0,
     catalog_url: finalCatalog,
     catalog_type: pendingCatalogType || (manualUrl ? 'pdf' : null)
@@ -58,8 +108,9 @@ async function addProduct(e) {
 
   if (error) notify(error.message, true);
   else {
-    notify('Product & catalog added!');
+    notify('Product, GST formula & catalog added!');
     pendingCatalogDataUrl = null;
+    document.getElementById('prRetail').dataset.manual = '';
     e.target.reset();
     loadProducts();
   }
@@ -72,7 +123,19 @@ async function removeProduct(prodId) {
   else { notify('Product removed.'); loadProducts(); }
 }
 
-// --- MULTI-ITEM ORDER CART ---
+// --- GST-COMPLIANT MULTI-ITEM ORDER CART ---
+function computeLineGst(baseRate, qty, gstPct, taxMode) {
+  const gross = baseRate * qty;
+  if (taxMode === 'inclusive') {
+    const taxable = gross / (1 + gstPct / 100);
+    const gstAmt = gross - taxable;
+    return { taxable: taxable, gstAmt: gstAmt, netTotal: gross };
+  } else {
+    const gstAmt = gross * (gstPct / 100);
+    return { taxable: gross, gstAmt: gstAmt, netTotal: gross + gstAmt };
+  }
+}
+
 function updateOrderRate() {
   const party = allParties.find(p => p.id === document.getElementById('oParty').value);
   const prod = allProducts.find(p => p.id === document.getElementById('oProduct').value);
@@ -81,35 +144,35 @@ function updateOrderRate() {
   if (!party || !prod) return;
 
   const isWholesale = ['wholesale', 'distributor'].includes(party.business_type);
-  const rate = isWholesale ? prod.distributor_rate : prod.retail_rate;
-  const lineTotal = (rate * qty).toFixed(2);
-  const routeTarget = isWholesale ? 'Routed to ACCOUNTS for Medistore GST Bill' : 'Routed to ASSIGNED DISTRIBUTOR';
-  box.textContent = 'Selected Item: ₹' + rate + ' × ' + qty + ' = ₹' + lineTotal + ' | ' + routeTarget;
+  const rate = isWholesale ? Number(prod.distributor_rate) : Number(prod.retail_rate);
+  const gstPct = Number(prod.gst_pct || 12);
+  const calc = computeLineGst(rate, qty, gstPct, prod.tax_mode || 'exclusive');
+
+  box.textContent = 'Base: ₹' + rate + ' × ' + qty + ' | Taxable: ₹' + calc.taxable.toFixed(2) + ' + GST (' + gstPct + '%): ₹' + calc.gstAmt.toFixed(2) + ' = Net ₹' + calc.netTotal.toFixed(2);
 }
 
 function addItemToOrderCart() {
   const party = allParties.find(p => p.id === document.getElementById('oParty').value);
   const prod = allProducts.find(p => p.id === document.getElementById('oProduct').value);
   const qty = parseInt(document.getElementById('oQty').value) || 1;
-  if (!party || !prod) { notify('Select a client and product first.', true); return; }
+  if (!party || !prod) { notify('Select an active client and product first.', true); return; }
 
   const isWholesale = ['wholesale', 'distributor'].includes(party.business_type);
   const rate = isWholesale ? Number(prod.distributor_rate) : Number(prod.retail_rate);
+  const gstPct = Number(prod.gst_pct || 12);
+  const calc = computeLineGst(rate, qty, gstPct, prod.tax_mode || 'exclusive');
 
-  const existing = orderCart.find(item => item.product_id === prod.id);
-  if (existing) {
-    existing.qty += qty;
-    existing.line_total = existing.qty * existing.rate;
-  } else {
-    orderCart.push({
-      product_id: prod.id,
-      name: prod.name,
-      unit: prod.unit,
-      qty: qty,
-      rate: rate,
-      line_total: rate * qty
-    });
-  }
+  orderCart.push({
+    product_id: prod.id,
+    name: prod.name,
+    hsn: prod.hsn_code || '3004',
+    qty: qty,
+    rate: rate,
+    gst_pct: gstPct,
+    taxable: calc.taxable,
+    gst_amt: calc.gstAmt,
+    line_total: calc.netTotal
+  });
   renderOrderCart();
 }
 
@@ -124,7 +187,7 @@ function renderOrderCart() {
   if (!tbody) return;
 
   if (orderCart.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4">Cart empty — click "+ Add Item to Cart" or submit single item directly.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4">Cart empty — add multiple items or submit single item directly.</td></tr>';
     if (totalEl) totalEl.textContent = '₹0.00';
     return;
   }
@@ -132,7 +195,7 @@ function renderOrderCart() {
   let grand = 0;
   tbody.innerHTML = orderCart.map((item, idx) => {
     grand += item.line_total;
-    return '<tr><td>' + item.name + '</td><td>' + item.qty + ' ' + item.unit + '</td><td>₹' + item.line_total.toFixed(2) + '</td>' +
+    return '<tr><td>' + item.name + '<br><small>GST ' + item.gst_pct + '%</small></td><td>' + item.qty + '</td><td>₹' + item.line_total.toFixed(2) + '</td>' +
       '<td><button type="button" class="btn-sm btn-del" onclick="removeCartItem(' + idx + ')">✕</button></td></tr>';
   }).join('');
   if (totalEl) totalEl.textContent = '₹' + grand.toFixed(2);
@@ -143,13 +206,14 @@ async function submitOrder(e) {
   const party = allParties.find(p => p.id === document.getElementById('oParty').value);
   if (!party) return;
 
-  // If cart is empty, automatically use the currently selected dropdown item
   if (orderCart.length === 0) {
     addItemToOrderCart();
     if (orderCart.length === 0) return;
   }
 
   const isWholesale = ['wholesale', 'distributor'].includes(party.business_type);
+  const totTaxable = orderCart.reduce((s, it) => s + it.taxable, 0);
+  const totGst = orderCart.reduce((s, it) => s + it.gst_amt, 0);
   const grandTotal = orderCart.reduce((s, it) => s + it.line_total, 0);
 
   const { data: order, error } = await sb.from('orders').insert({
@@ -158,23 +222,21 @@ async function submitOrder(e) {
     sales_rep_id: currentProfile.id,
     distributor_id: isWholesale ? null : party.assigned_distributor_id,
     order_channel: isWholesale ? 'direct_wholesale_accounts' : 'retail_via_distributor',
+    supply_type: document.getElementById('oSupplyType')?.value || 'intra_state',
     hand_bill_no: document.getElementById('oHandBill').value.trim() || null,
-    total_amount: grandTotal,
+    taxable_amount: totTaxable.toFixed(2),
+    gst_amount: totGst.toFixed(2),
+    total_amount: grandTotal.toFixed(2),
     notes: document.getElementById('oNotes').value.trim() || null
   }).select().single();
 
   if (error) { notify(error.message, true); return; }
 
-  const lineRows = orderCart.map(it => ({
-    order_id: order.id,
-    product_id: it.product_id,
-    qty: it.qty,
-    rate: it.rate,
-    line_total: it.line_total
-  }));
+  await sb.from('order_items').insert(orderCart.map(it => ({
+    order_id: order.id, product_id: it.product_id, qty: it.qty, rate: it.rate, line_total: it.line_total.toFixed(2)
+  })));
 
-  await sb.from('order_items').insert(lineRows);
-  notify('Multi-item Order ' + order.order_no + ' (' + orderCart.length + ' items, ₹' + grandTotal.toFixed(2) + ') booked!');
+  notify('Order ' + order.order_no + ' booked with GST breakup (₹' + grandTotal.toFixed(2) + ')!');
   orderCart = [];
   renderOrderCart();
   e.target.reset();
@@ -184,24 +246,23 @@ async function submitOrder(e) {
 async function loadOrders() {
   const { data } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(25);
   const tbody = document.getElementById('ordersTable');
-  if (!data || data.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5">No orders found in your queue.</td></tr>';
-    return;
-  }
+  if (!data || data.length === 0) { tbody.innerHTML = '<tr><td colspan="5">No orders found.</td></tr>'; return; }
+
   const canDeleteMedistoreBill = ['super_admin', 'vp', 'accounts_manager', 'accounts'].includes(currentProfile.role);
-  const partyMap = Object.fromEntries(allParties.map(p => [p.id, p.shop_name]));
+  const partyObjMap = Object.fromEntries(allParties.map(p => [p.id, p]));
 
   tbody.innerHTML = data.map(o => {
-    const pName = (partyMap[o.party_id] || 'Client').replace(/'/g, '');
-    const dStr = new Date(o.created_at).toLocaleDateString('en-IN');
-    const printBtn = '<button class="btn-sm btn-view" onclick="printMedistoreInvoice(\'' + o.order_no + '\',\'' + pName + '\',\'' + (o.bill_no || '') + '\',\'' + (o.hand_bill_no || '') + '\',\'' + o.total_amount + '\',\'' + dStr + '\')">PDF</button>';
+    const pObj = partyObjMap[o.party_id] || { shop_name: 'Client', address: '', phone: '', gst_no: 'URP' };
+    const orderJson = encodeURIComponent(JSON.stringify(o));
+    const partyJson = encodeURIComponent(JSON.stringify(pObj));
+    const printBtn = '<button class="btn-sm btn-view" onclick="printFullGstInvoice(JSON.parse(decodeURIComponent(\'' + orderJson + '\')), JSON.parse(decodeURIComponent(\'' + partyJson + '\')))">GST PDF</button>';
     const delBtn = canDeleteMedistoreBill ? '<button class="btn-sm btn-del" onclick="deleteMedistoreOrder(\'' + o.id + '\')">Del</button>' : '';
 
     return '<tr>' +
-      '<td><strong>' + o.order_no + '</strong>' + (o.hand_bill_no ? '<br><small>Hand Slip: ' + o.hand_bill_no + '</small>' : '') + '</td>' +
-      '<td>' + pName + '</td>' +
+      '<td><strong>' + o.order_no + '</strong>' + (o.hand_bill_no ? '<br><small>Hand: ' + o.hand_bill_no + '</small>' : '') + '</td>' +
+      '<td>' + pObj.shop_name + '</td>' +
       '<td>' + (o.bill_no ? '<strong style="color:#047857">Medistore #' + o.bill_no + '</strong>' : '<small>Pending Bill</small>') + '</td>' +
-      '<td>₹' + o.total_amount + '</td>' +
+      '<td>₹' + o.total_amount + '<br><small>Tax: ₹' + (o.gst_amount || 0) + '</small></td>' +
       '<td>' + printBtn + delBtn + '</td>' +
       '</tr>';
   }).join('');
