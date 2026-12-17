@@ -159,6 +159,12 @@
       border-color: #ef4444;
       color: #991b1b;
     }
+    .footer-note {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 11px;
+      color: #64748b;
+    }
   </style>
 </head>
 <body>
@@ -182,7 +188,7 @@
         </button>
       </div>
 
-      <!-- Unified Login Form (No Public Signup) -->
+      <!-- Company-Issued Accounts Only (No Self-Registration) -->
       <form id="loginForm" onsubmit="handleLogin(event)">
         <div>
           <span id="portalBadge" class="portal-badge">Internal Team & Admin Access</span>
@@ -200,6 +206,9 @@
           <button type="button" onclick="handleForgotPassword()" class="btn-link">
             First time / Forgot password? Send setup link
           </button>
+        </div>
+        <div class="footer-note">
+          Authorized access only. IDs are issued exclusively by Tamz Group Admin.
         </div>
       </form>
 
@@ -280,7 +289,7 @@
 
         if (data && data.is_active === false) {
           await sb.auth.signOut();
-          showAlert('Your account is currently deactivated. Contact Super Admin or HR.', true);
+          showAlert('Your account is deactivated. Contact Super Admin or HR.', true);
           return;
         }
 
