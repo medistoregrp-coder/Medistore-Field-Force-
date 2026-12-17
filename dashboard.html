@@ -48,8 +48,8 @@
       background: #f8fafc; color: #064e3b; font-weight: 700; font-size: 13px; cursor: pointer;
     }
     .nav-btn.active { background: #064e3b; color: #ffffff; border-color: #064e3b; }
-    .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+    .container { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 20px; }
     .card {
       background: #ffffff; border: 2px solid #a7f3d0; border-radius: 16px;
       padding: 20px; box-shadow: 0 6px 20px rgba(6, 78, 59, 0.08);
@@ -101,12 +101,13 @@
 
   <div class="nav">
     <button id="navOverview" class="nav-btn active" onclick="showTab('overview')">Overview & Daily Visits</button>
-    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">Team & Partner IDs (Admin / HR)</button>
+    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">Team & Partner IDs (Hierarchy)</button>
   </div>
 
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
+    <!-- OVERVIEW & DAILY VISITS TAB -->
     <div id="tabOverview" class="grid-2">
       <div class="card">
         <h2>Log Field Visit</h2>
@@ -128,7 +129,7 @@
       </div>
 
       <div class="card">
-        <h2>Recent Field Visits</h2>
+        <h2 id="visitsTitle">My Field Visits</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -142,6 +143,7 @@
       </div>
     </div>
 
+    <!-- IN-APP TEAM & PARTNER MANAGEMENT TAB (Super Admin, Local Admin, HR Only) -->
     <div id="tabTeam" class="grid-2 hidden">
       <div class="card">
         <h2>Issue New Team / Partner Login ID</h2>
@@ -151,23 +153,25 @@
             <input id="mName" type="text" required placeholder="e.g. Rahul Sharma / Apex Stockist" />
           </div>
           <div class="field">
-            <label>Company-Issued Login ID (Email)</label>
-            <input id="mEmail" type="email" required placeholder="rahul@tamzgroup.in" />
+            <label>Login ID (Email OR 10-Digit Mobile Number)</label>
+            <input id="mLoginId" type="text" required placeholder="9832012345 or rahul@tamzgroup.in" />
+          </div>
+          <div class="field">
+            <label>Mobile Number (Optional if Email used above)</label>
+            <input id="mPhone" type="text" placeholder="e.g. 9832012345" />
           </div>
           <div class="field">
             <label>Company-Issued Password</label>
             <input id="mPass" type="text" required minlength="6" placeholder="Min 6 characters" />
           </div>
           <div class="field">
-            <label>Assigned Role</label>
-            <select id="mRole">
-              <option value="sales_rep">Sales Executive / Field Rep</option>
-              <option value="manager">Area / Regional Manager</option>
-              <option value="hr">HR Manager</option>
-              <option value="local_admin">Local Admin</option>
-              <option value="channel_partner">Channel Partner</option>
-              <option value="stockist">Stockist</option>
-              <option value="super_admin">Super Admin</option>
+            <label>Assigned Role (Hierarchy Enforced)</label>
+            <select id="mRole"></select>
+          </div>
+          <div class="field">
+            <label>Reporting Manager (For Sales Reps)</label>
+            <select id="mManager">
+              <option value="">-- No Manager / Direct --</option>
             </select>
           </div>
           <button type="submit" id="createMemberBtn" class="btn-primary">Create ID & Activate Now</button>
@@ -175,11 +179,11 @@
       </div>
 
       <div class="card">
-        <h2>Active Team, HR & Partners</h2>
+        <h2>Managed Team, HR & Partners</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Name & ID</th><th>Role</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Name & Login ID</th><th>Role</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody id="membersTable">
               <tr><td colspan="4">Loading directory...</td></tr>
@@ -215,6 +219,28 @@
       window.location.href = 'index.html';
     }
 
+    function populateAllowedRoles(myRole) {
+      const roleSelect = document.getElementById('mRole');
+      const allRoles = [
+        { value: 'sales_rep', label: 'Sales Executive / Field Rep', minCaller: 'hr' },
+        { value: 'manager', label: 'Area / Regional Manager', minCaller: 'hr' },
+        { value: 'channel_partner', label: 'Channel Partner', minCaller: 'hr' },
+        { value: 'stockist', label: 'Stockist', minCaller: 'hr' },
+        { value: 'hr', label: 'HR Manager', minCaller: 'local_admin' },
+        { value: 'local_admin', label: 'Local Admin', minCaller: 'super_admin' },
+        { value: 'super_admin', label: 'Super Admin', minCaller: 'super_admin' }
+      ];
+
+      const allowed = allRoles.filter(r => {
+        if (myRole === 'super_admin') return true;
+        if (myRole === 'local_admin') return r.value !== 'super_admin';
+        if (myRole === 'hr') return !['super_admin', 'local_admin', 'hr'].includes(r.value);
+        return false;
+      });
+
+      roleSelect.innerHTML = allowed.map(r => `<option value="${r.value}">${r.label}</option>`).join('');
+    }
+
     async function boot() {
       sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       const { data: { session } } = await sb.auth.getSession();
@@ -232,18 +258,24 @@
       }
 
       currentProfile = profile;
-      document.getElementById('welcomeText').textContent = (profile.full_name || profile.email) + ' (' + profile.email + ')';
+      const displayId = profile.phone || profile.email;
+      document.getElementById('welcomeText').textContent = (profile.full_name || 'User') + ' (' + displayId + ')';
       document.getElementById('roleBadge').textContent = profile.role.replace('_', ' ');
+
+      if (['super_admin', 'local_admin', 'hr', 'manager'].includes(profile.role)) {
+        document.getElementById('visitsTitle').textContent = 'Team & Field Visits';
+      }
 
       if (['super_admin', 'local_admin', 'hr'].includes(profile.role)) {
         document.getElementById('navTeam').classList.remove('hidden');
+        populateAllowedRoles(profile.role);
         loadMembers();
       }
       loadVisits();
     }
 
     async function loadVisits() {
-      const { data } = await sb.from('daily_visits').select('*').order('created_at', { ascending: false }).limit(20);
+      const { data } = await sb.from('daily_visits').select('*').order('created_at', { ascending: false }).limit(25);
       const tbody = document.getElementById('visitsTable');
       if (!data || data.length === 0) {
         tbody.innerHTML = '<tr><td colspan="4">No field visits logged yet.</td></tr>';
@@ -277,22 +309,35 @@
     }
 
     async function loadMembers() {
+      // RLS automatically filters out anyone above the logged-in user's hierarchy!
       const { data } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
       const tbody = document.getElementById('membersTable');
+      const mgrSelect = document.getElementById('mManager');
       if (!data) return;
-      tbody.innerHTML = data.map(m => `
-        <tr>
-          <td>${m.full_name || 'User'}<br><small style="color:#64748b">${m.email}</small></td>
-          <td>${m.role.replace('_', ' ')}</td>
-          <td><span class="badge ${m.is_active ? 'active' : 'inactive'}">${m.is_active ? 'Active' : 'Disabled'}</span></td>
-          <td>
-            ${m.id !== currentProfile.id ? `
-              <button class="btn-sm btn-warn" onclick="manageMember('${m.id}', 'toggle_active')">${m.is_active ? 'Disable' : 'Enable'}</button>
-              <button class="btn-sm btn-del" onclick="manageMember('${m.id}', 'delete')">Remove</button>
-            ` : '<small>You</small>'}
-          </td>
-        </tr>
-      `).join('');
+
+      const managers = data.filter(m => ['manager', 'local_admin', 'super_admin'].includes(m.role));
+      mgrSelect.innerHTML = '<option value="">-- No Manager / Direct --</option>' +
+        managers.map(m => `<option value="${m.id}">${m.full_name} (${m.role.replace('_', ' ')})</option>`).join('');
+
+      tbody.innerHTML = data.map(m => {
+        const loginShown = m.email.endsWith('@mobile.tamzgroup.in')
+          ? (m.phone || m.email.split('@')[0])
+          : (m.phone ? `${m.email} / ${m.phone}` : m.email);
+
+        return `
+          <tr>
+            <td>${m.full_name || 'User'}<br><small style="color:#64748b">${loginShown}</small></td>
+            <td>${m.role.replace('_', ' ')}</td>
+            <td><span class="badge ${m.is_active ? 'active' : 'inactive'}">${m.is_active ? 'Active' : 'Disabled'}</span></td>
+            <td>
+              ${m.id !== currentProfile.id ? `
+                <button class="btn-sm btn-warn" onclick="manageMember('${m.id}', 'toggle_active')">${m.is_active ? 'Disable' : 'Enable'}</button>
+                <button class="btn-sm btn-del" onclick="manageMember('${m.id}', 'delete')">Remove</button>
+              ` : '<small>You</small>'}
+            </td>
+          </tr>
+        `;
+      }).join('');
     }
 
     async function createMember(e) {
@@ -301,17 +346,21 @@
       btn.disabled = true;
       btn.textContent = 'Creating ID...';
 
+      const mgrVal = document.getElementById('mManager').value;
+
       const { error } = await sb.rpc('admin_create_member', {
-        new_email: document.getElementById('mEmail').value.trim(),
+        new_login_id: document.getElementById('mLoginId').value.trim(),
         new_password: document.getElementById('mPass').value,
         new_full_name: document.getElementById('mName').value.trim(),
-        new_role: document.getElementById('mRole').value
+        new_role: document.getElementById('mRole').value,
+        new_phone: document.getElementById('mPhone').value.trim() || null,
+        assign_manager_id: mgrVal || null
       });
 
       if (error) {
         notify(error.message, true);
       } else {
-        notify('Account created! Share the Login ID & Password with your team member.');
+        notify('Account created! They can log in immediately using their Email/Mobile and Password.');
         e.target.reset();
         loadMembers();
       }
