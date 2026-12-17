@@ -40,11 +40,11 @@ async function saveParty(e) {
     if (activeShift && geo.lat) {
       await sb.from('route_breadcrumbs').insert({
         company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
-        lat: geo.lat, lng: geo.lng, label: 'Visited/Added: ' + payload.shop_name
+        lat: geo.lat, lng: geo.lng, label: 'Onboarded Client: ' + payload.shop_name
       });
-      await loadMyLiveRoadmap();
+      await renderVisualRoadmap(currentProfile.id);
     }
-    notify('Client saved & geo-tagged!');
+    notify('Client added & geo-tagged!');
     e.target.reset();
     toggleWholesaleFields();
     await loadParties();
@@ -66,29 +66,62 @@ async function loadParties() {
 
   updateOrderRate();
   renderFilteredParties();
+  if (typeof loadBeatPlans === 'function') loadBeatPlans();
 }
 
 function renderFilteredParties() {
   const filterVal = document.getElementById('clientFilterType')?.value || 'all';
-  const filtered = filterVal === 'all' ? allParties : allParties.filter(p => p.business_type === filterVal);
+  const searchVal = (document.getElementById('clientSearchInput')?.value || '').toLowerCase().trim();
+
+  let filtered = filterVal === 'all' ? allParties : allParties.filter(p => p.business_type === filterVal);
+  if (searchVal) {
+    filtered = filtered.filter(p =>
+      (p.shop_name || '').toLowerCase().includes(searchVal) ||
+      (p.owner_name || '').toLowerCase().includes(searchVal) ||
+      (p.phone || '').toLowerCase().includes(searchVal) ||
+      (p.address || '').toLowerCase().includes(searchVal)
+    );
+  }
+
+  const countBadge = document.getElementById('clientTotalCount');
+  if (countBadge) countBadge.textContent = filtered.length + ' client(s)';
+
   const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
   const tbody = document.getElementById('partiesTable');
 
   if (filtered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5">No clients match this filter.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5">No clients found matching your filter.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered.map(p => {
     const badgeClass = p.business_type === 'retail' ? 'retail' : 'wholesale';
+    const distName = p.assigned_distributor_id ? (nameMap[p.assigned_distributor_id] || 'Distributor') : 'Direct / HQ';
+    const safeShop = (p.shop_name || '').replace(/'/g, '');
     return '<tr>' +
-      '<td><strong>' + p.shop_name + '</strong><br><span class="badge ' + badgeClass + '">' + p.business_type + '</span></td>' +
+      '<td><strong>' + p.shop_name + '</strong> <span class="badge ' + badgeClass + '">' + p.business_type + '</span><br><small style="color:#475569">' + (p.address || '') + '</small></td>' +
       '<td>' + p.owner_name + '<br><small style="color:#64748b">' + p.phone + '</small></td>' +
       '<td><small>GST: ' + (p.gst_no || '—') + '</small><br><small>FSSAI: ' + (p.fssai_no || '—') + '</small></td>' +
-      '<td><small>Owner: ' + (nameMap[p.assigned_rep_id] || 'Rep') + '</small></td>' +
-      '<td><button class="btn-sm btn-view" onclick="openPartyModal(\'' + p.id + '\')">Details / Manage</button></td>' +
+      '<td><small>Rep: <strong>' + (nameMap[p.assigned_rep_id] || 'Rep') + '</strong></small><br><small style="color:#047857">Dist: ' + distName + '</small></td>' +
+      '<td>' +
+        '<button class="btn-sm btn-warn" onclick="checkInClientVisit(\'' + p.id + '\', \'' + safeShop + '\')">📍 Visit</button>' +
+        '<button class="btn-sm btn-view" onclick="openPartyModal(\'' + p.id + '\')">Details</button>' +
+      '</td>' +
       '</tr>';
   }).join('');
+}
+
+async function checkInClientVisit(partyId, shopName) {
+  if (!activeShift) {
+    notify('Tap "Start Duty (GPS Punch In)" first before checking in at a client.', true);
+    return;
+  }
+  await recordCheckpoint('Visited Client: ' + shopName);
+  const oParty = document.getElementById('oParty');
+  if (oParty) {
+    oParty.value = partyId;
+    updateOrderRate();
+  }
 }
 
 function openPartyModal(partyId) {
@@ -144,11 +177,7 @@ async function confirmPartyTransfer() {
   const newRepId = document.getElementById('transferRepSelect').value;
   const { error } = await sb.rpc('manager_transfer_party', { target_party_id: selectedPartyForModal.id, new_rep_id: newRepId });
   if (error) notify(error.message, true);
-  else {
-    notify('Client reassigned!');
-    closePartyModal();
-    loadParties();
-  }
+  else { notify('Client reassigned!'); closePartyModal(); loadParties(); }
 }
 
 async function deletePartyApproved() {
@@ -156,11 +185,7 @@ async function deletePartyApproved() {
   if (!confirm('Remove this client permanently? (Manager Approved)')) return;
   const { error } = await sb.from('parties').delete().eq('id', selectedPartyForModal.id);
   if (error) notify(error.message, true);
-  else {
-    notify('Client removed.');
-    closePartyModal();
-    loadParties();
-  }
+  else { notify('Client removed.'); closePartyModal(); loadParties(); }
 }
 
 function closePartyModal() {
