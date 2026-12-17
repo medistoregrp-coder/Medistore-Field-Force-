@@ -5,8 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#064e3b" />
   <link rel="manifest" href="manifest.json" />
-  <title>Medistore Field Force — Enterprise CRM, HRMS & AI Analytics</title>
+  <title>Medistore Field Force — Enterprise CRM, HRMS & Live GPS</title>
+  <link rel="stylesheet" href="https://unpkg.com" />
   <link rel="stylesheet" href="style.css" />
+  <style>
+    #liveGpsMap { height: 320px; width: 100%; border-radius: 12px; border: 2px solid #6ee7b7; margin-bottom: 12px; z-index: 1; }
+    .beat-day-pill { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 800; background: #d1fae5; color: #065f46; }
+  </style>
 </head>
 <body>
 
@@ -28,13 +33,13 @@
   </div>
 
   <div class="nav">
-    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Clients & Cart</button>
+    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Live Map & Clients</button>
     <button id="navProducts" class="nav-btn" onclick="showTab('products')">2. Product Catalog (JPG/PDF)</button>
-    <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Live GPS Roadmap & Team</button>
+    <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Team Attendance & Live Routes</button>
     <button id="navOps" class="nav-btn hidden" onclick="showTab('ops')">4. Medistore GST Billing & Logistics</button>
     <button id="navStock" class="nav-btn hidden" onclick="showTab('stock')">5. Batch & Expiry Stock (FEFO)</button>
     <button id="navHr" class="nav-btn hidden" onclick="showTab('hr')">6. HR Leave, Salary & TA/DA</button>
-    <button id="navReports" class="nav-btn hidden" onclick="showTab('reports')">7. Targets, Beat Plan & AI Manager</button>
+    <button id="navReports" class="nav-btn hidden" onclick="showTab('reports')">7. Beat Plan, Targets & AI Manager</button>
     <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">8. Manage IDs & Audit</button>
     <button id="navAlerts" class="nav-btn" onclick="showTab('alerts')">🔔 Notifications</button>
     <button id="navProfile" class="nav-btn" onclick="showTab('profile')">My Profile</button>
@@ -43,11 +48,11 @@
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
-    <!-- TAB 1: FIELD DUTY, BEAT PLAN, FILTERABLE CLIENTS & MULTI-ITEM ORDER CART -->
+    <!-- TAB 1: FIELD DUTY, LIVE INTERACTIVE GPS MAP, BEAT PLAN & CLIENTS -->
     <div id="tabSales">
       <div id="dutyBanner" class="duty-banner">
         <div>
-          <strong style="font-size:15px;color:#064e3b;">Daily Field Duty, Beat Plan & Live GPS Roadmap</strong>
+          <strong style="font-size:15px;color:#064e3b;">Daily Field Duty, Beat Plan & Live GPS Tracking</strong>
           <div id="todayBeatHighlight" style="font-size:12.5px;font-weight:800;color:#065f46;margin-top:3px;">Loading today's scheduled beat...</div>
           <div id="dutyStatusText" style="font-size:12px;color:#047857;margin-top:2px;">Checking today's punch-in status...</div>
         </div>
@@ -58,15 +63,42 @@
         </div>
       </div>
 
+      <!-- INTERACTIVE ON-SCREEN LIVE GPS MAP & ROUTE ROADMAP -->
       <div class="card" id="liveRoadmapCard">
         <div class="card-header">
-          <h2>Today's Live GPS Route Roadmap</h2>
-          <div style="display:flex;gap:8px;">
-            <a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Open Full Route on Map ↗</a>
-            <button class="btn-refresh" onclick="loadMyLiveRoadmap()">↻ Refresh Route</button>
+          <h2>Live GPS Map & Today's Route Roadmap</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Open Google Maps Route ↗</a>
+            <button class="btn-refresh" onclick="loadMyLiveRoadmap()">↻ Refresh Live Map</button>
           </div>
         </div>
-        <div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Punch in to start generating your live route timeline...</div>
+        <div id="liveGpsMap"></div>
+        <div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Punch in to plot your live GPS route on the map...</div>
+      </div>
+
+      <!-- CLIENT DIRECTORY (MOVED TOP-LEVEL FOR INSTANT VISIBILITY & SEARCH) -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Client List & Beat Directory</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input id="clientSearchInput" type="text" placeholder="Search shop, owner, phone, market..." oninput="renderFilteredParties()" style="width:210px;padding:6px 10px;" />
+            <select id="clientFilterType" onchange="renderFilteredParties()" style="width:155px;padding:6px 10px;">
+              <option value="all">All Categories</option>
+              <option value="retail">Retail Store</option>
+              <option value="depot_store">Depot Store</option>
+              <option value="wholesale">Wholesaler</option>
+              <option value="distributor">Distributor</option>
+            </select>
+            <button id="btnAdminExportClients" class="btn-refresh hidden" onclick="exportClientsCsvAdminOnly()">⬇ Export CSV</button>
+            <button class="btn-refresh" onclick="loadParties()">↻ Refresh</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Shop / Firm & Category</th><th>Owner & Phone</th><th>Market / Address</th><th>GST / FSSAI</th><th>Owner Rep</th><th>Action</th></tr></thead>
+            <tbody id="partiesTable"><tr><td colspan="6">Loading clients...</td></tr></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="grid-2">
@@ -164,29 +196,6 @@
           </div>
         </div>
       </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h2>Client Directory (Filter by Category)</h2>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <select id="clientFilterType" onchange="renderFilteredParties()" style="width:160px;padding:6px 10px;">
-              <option value="all">All Clients</option>
-              <option value="retail">Retail Only</option>
-              <option value="depot_store">Depot Store Only</option>
-              <option value="wholesale">Wholesaler Only</option>
-              <option value="distributor">Distributor Only</option>
-            </select>
-            <button id="btnAdminExportClients" class="btn-refresh hidden" onclick="exportClientsCsvAdminOnly()">⬇ Export CSV (Admin Only)</button>
-            <button class="btn-refresh" onclick="loadParties()">↻ Refresh</button>
-          </div>
-        </div>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead><tr><th>Shop / Firm & Category</th><th>Owner & Phone</th><th>GST / FSSAI</th><th>Owner Rep</th><th>Action</th></tr></thead>
-            <tbody id="partiesTable"><tr><td colspan="5">Loading clients...</td></tr></tbody>
-          </table>
-        </div>
-      </div>
     </div>
 
     <!-- TAB 2: PRODUCT CATALOG (JPG/PDF) -->
@@ -241,7 +250,7 @@
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Staff Member</th><th>Role</th><th>Live Status</th><th>Today's Duty & Route</th><th>Live Roadmap</th></tr></thead>
+            <thead><tr><th>Staff Member</th><th>Role</th><th>Live Status</th><th>Today's Duty & Route</th><th>Live Map</th></tr></thead>
             <tbody id="attendanceTable"></tbody>
           </table>
         </div>
@@ -406,7 +415,7 @@
       </div>
     </div>
 
-    <!-- TAB 7: SALES TARGETS, WEEKLY BEAT PLAN, B2B RETURNS & AI REPORT MANAGER -->
+    <!-- TAB 7: WEEKLY BEAT PLAN, TARGETS, B2B RETURNS & AI REPORT MANAGER -->
     <div id="tabReports" class="hidden">
       <div class="card">
         <div class="card-header">
@@ -606,6 +615,7 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com"></script>
   <script src="ops.js"></script>
   <script src="hr_stock.js"></script>
   <script src="clients.js"></script>
