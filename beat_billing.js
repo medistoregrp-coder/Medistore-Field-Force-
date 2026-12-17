@@ -1,18 +1,14 @@
 async function initBeatAndBillingModule() {
   if (!currentProfile) return;
   const r = currentProfile.role;
-
-  // Show Beat Plan Manager form to Senior Sales, Managers, Admins, VP, Super Admin
   const myRank = ROLE_META[r]?.rank || 0;
   if (myRank >= 40 && r !== 'hr') {
     const bpCard = document.getElementById('beatAssignCard');
     if (bpCard) bpCard.classList.remove('hidden');
   }
-
   await loadBeatPlans();
 }
 
-// --- 1. WEEKLY BEAT PLAN SCHEDULER ---
 async function saveBeatPlan(e) {
   e.preventDefault();
   const repId = document.getElementById('bpRep').value;
@@ -20,18 +16,24 @@ async function saveBeatPlan(e) {
   const area = document.getElementById('bpArea').value.trim();
   const calls = parseInt(document.getElementById('bpCalls').value) || 10;
 
+  const clientSelect = document.getElementById('bpClients');
+  const selectedClientIds = clientSelect
+    ? Array.from(clientSelect.selectedOptions).map(opt => opt.value)
+    : [];
+
   const { error } = await sb.from('beat_plans').upsert({
     company_id: currentProfile.company_id,
     assigned_by: currentProfile.id,
     rep_id: repId,
     day_of_week: day,
     beat_area: area,
-    target_calls: calls
+    target_calls: calls,
+    client_ids: selectedClientIds
   }, { onConflict: 'rep_id,day_of_week' });
 
   if (error) notify(error.message, true);
   else {
-    notify('Weekly Beat Plan assigned for ' + day + '!');
+    notify('Weekly Beat Plan & Clients saved for ' + day + '!');
     e.target.reset();
     loadBeatPlans();
   }
@@ -46,30 +48,57 @@ async function loadBeatPlans() {
     bpSel.innerHTML = juniors.map(j => '<option value="' + j.id + '">' + j.full_name + '</option>').join('');
   }
 
+  const bpClientsSel = document.getElementById('bpClients');
+  if (bpClientsSel) {
+    bpClientsSel.innerHTML = allParties.map(p => '<option value="' + p.id + '">' + p.shop_name + ' (' + (p.address || p.business_type) + ')</option>').join('');
+  }
+
   const { data: beats } = await sb.from('beat_plans').select('*').order('day_of_week');
   const list = beats || [];
+  const partyMap = Object.fromEntries(allParties.map(p => [p.id, p]));
+  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
 
-  // Show today's beat on top banner for the logged-in rep
+  // Today's Beat Highlight & Interactive Client Checklist on Tab 1
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const todayName = days[new Date().getDay()];
   const myTodayBeat = list.find(b => b.rep_id === currentProfile.id && b.day_of_week === todayName);
   const todayBeatBox = document.getElementById('todayBeatHighlight');
+  const beatClientsList = document.getElementById('todayBeatClientsList');
+
   if (todayBeatBox) {
-    todayBeatBox.textContent = myTodayBeat
-      ? 'Today (' + todayName + ') Assigned Beat: ' + myTodayBeat.beat_area + ' (Target: ' + myTodayBeat.target_calls + ' calls)'
-      : 'Today (' + todayName + '): Open Market / General Beat';
+    if (myTodayBeat) {
+      const cIds = myTodayBeat.client_ids || [];
+      todayBeatBox.textContent = 'Today (' + todayName + ') Beat: ' + myTodayBeat.beat_area + ' • Target: ' + myTodayBeat.target_calls + ' calls (' + cIds.length + ' scheduled shops)';
+      if (beatClientsList) {
+        if (cIds.length > 0) {
+          beatClientsList.classList.remove('hidden');
+          beatClientsList.innerHTML = '<strong>Scheduled Shops Today:</strong> ' + cIds.map(cid => {
+            const shop = partyMap[cid];
+            if (!shop) return '';
+            const safeName = shop.shop_name.replace(/'/g, '');
+            return '<button type="button" class="btn-sm btn-warn" style="margin:4px 4px 0 0;" onclick="checkInClientVisit(\'' + cid + '\',\'' + safeName + '\')">📍 ' + shop.shop_name + '</button>';
+          }).join('');
+        } else {
+          beatClientsList.classList.add('hidden');
+        }
+      }
+    } else {
+      todayBeatBox.textContent = 'Today (' + todayName + '): Open Market / General Beat';
+      if (beatClientsList) beatClientsList.classList.add('hidden');
+    }
   }
 
-  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
   const tbody = document.getElementById('beatPlansTable');
   if (tbody) {
-    tbody.innerHTML = list.map(b =>
-      '<tr><td><strong>' + (nameMap[b.rep_id] || 'Rep') + '</strong></td><td>' + b.day_of_week + '</td><td>' + b.beat_area + '</td><td>' + b.target_calls + ' calls</td></tr>'
-    ).join('') || '<tr><td colspan="4">No weekly beat plans assigned yet.</td></tr>';
+    tbody.innerHTML = list.map(b => {
+      const shopNames = (b.client_ids || []).map(cid => partyMap[cid]?.shop_name).filter(Boolean).join(', ');
+      return '<tr><td><strong>' + (nameMap[b.rep_id] || 'Rep') + '</strong></td><td>' + b.day_of_week + '</td>' +
+        '<td>' + b.beat_area + (shopNames ? '<br><small style="color:#047857">Shops: ' + shopNames + '</small>' : '') + '</td>' +
+        '<td>' + b.target_calls + ' calls</td></tr>';
+    }).join('') || '<tr><td colspan="4">No weekly beat plans assigned yet.</td></tr>';
   }
 }
 
-// --- 2. FULL GST TAX INVOICE PRINT (WITH CGST/SGST & CREDIT DUE DATE) ---
 function printFullGstInvoice(orderObj, partyObj) {
   const amt = Number(orderObj.total_amount || 0);
   const gstPct = 12;
@@ -97,38 +126,23 @@ function printFullGstInvoice(orderObj, partyObj) {
   w.document.close();
 }
 
-// --- 3. ONE-CLICK WHATSAPP BILL & CREDIT PAYMENT REMINDER ---
 function sendWhatsAppBillReminder(phone, shopName, billNo, orderNo, amount, dueDate, payStatus) {
   const digits = String(phone || '').replace(/[^0-9]/g, '');
-  if (!digits || digits.length < 10) {
-    notify('Valid 10-digit mobile number not found for this party.', true);
-    return;
-  }
+  if (!digits || digits.length < 10) { notify('Valid 10-digit mobile number not found.', true); return; }
   const waPhone = digits.length === 10 ? '91' + digits : digits;
   const dueText = dueDate ? new Date(dueDate).toLocaleDateString('en-IN') : 'Upon Delivery';
-  const statusUpper = (payStatus || 'unpaid').toUpperCase();
-
   const msg =
-    'Hello ' + shopName + ',\n' +
-    'Greetings from *Medistore (Tamz Group)*.\n\n' +
-    '*Bill Update & Payment Reminder:*\n' +
-    '• Bill / Order No: *' + (billNo || orderNo) + '*\n' +
-    '• Invoice Amount: *₹' + amount + '*\n' +
-    '• Credit Due Date: *' + dueText + '*\n' +
-    '• Current Status: *' + statusUpper + '*\n\n' +
-    'Kindly arrange payment on or before the due date. Thank you for your business!';
-
-  const waUrl = 'https://' + 'wa.me/' + waPhone + '?text=' + encodeURIComponent(msg);
-  window.open(waUrl, '_blank');
+    'Hello ' + shopName + ',\nGreetings from *Medistore (Tamz Group)*.\n\n*Bill Update & Payment Reminder:*\n' +
+    '• Bill / Order No: *' + (billNo || orderNo) + '*\n• Invoice Amount: *₹' + amount + '*\n' +
+    '• Credit Due Date: *' + dueText + '*\n• Current Status: *' + (payStatus || 'unpaid').toUpperCase() + '*\n\nThank you for your business!';
+  window.open('https://' + 'wa.me/' + waPhone + '?text=' + encodeURIComponent(msg), '_blank');
 }
 
-// --- 4. MANUAL CREDIT PAYMENT STATUS UPDATE (Accounts / VP / Super Admin) ---
 async function updateManualPaymentStatus(orderId, newPayStatus) {
   const { error } = await sb.from('orders').update({
     payment_status: newPayStatus,
     manual_payment_note: 'Marked ' + newPayStatus.toUpperCase() + ' manually on ' + new Date().toLocaleDateString('en-IN')
   }).eq('id', orderId);
-
   if (error) notify(error.message, true);
   else {
     notify('Manual payment status updated to ' + newPayStatus.toUpperCase() + '!');
