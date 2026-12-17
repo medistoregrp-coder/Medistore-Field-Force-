@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medistore Field Force — Admin & Team Dashboard</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body { margin: 0; background: #f0fdf4; color: #0f172a; min-height: 100vh; }
+    .topbar {
+      background: linear-gradient(135deg, #022c22 0%, #064e3b 100%);
+      color: #ffffff;
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 3px solid #10b981;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: #10b981; color: #fff; font-weight: 800; font-size: 20px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 800; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: #a7f3d0; }
+    .user-bar { display: flex; align-items: center; gap: 10px; }
+    .role-pill {
+      background: #065f46; border: 1px solid #34d399; color: #ecfdf5;
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase;
+    }
+    .btn-logout {
+      background: #dc2626; color: #fff; border: none; padding: 8px 14px;
+      border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .nav {
+      background: #ffffff;
+      border-bottom: 2px solid #bbf7d0;
+      padding: 10px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .nav-btn {
+      padding: 9px 16px; border-radius: 10px; border: 1.5px solid #cbd5e1;
+      background: #f8fafc; color: #064e3b; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .nav-btn.active { background: #064e3b; color: #ffffff; border-color: #064e3b; }
+    .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+    .card {
+      background: #ffffff; border: 2px solid #a7f3d0; border-radius: 16px;
+      padding: 20px; box-shadow: 0 6px 20px rgba(6, 78, 59, 0.08);
+    }
+    .card h2 { margin: 0 0 14px; font-size: 17px; color: #064e3b; border-bottom: 2px solid #ecfdf5; padding-bottom: 8px; }
+    .field { margin-bottom: 12px; }
+    label { display: block; font-size: 11px; font-weight: 800; color: #065f46; text-transform: uppercase; margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 2px solid #cbd5e1;
+      font-size: 14px; font-weight: 600; color: #0f172a; background: #f8fafc;
+    }
+    input:focus, select:focus { border-color: #059669; background: #ffffff; outline: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, #065f46, #059669); color: #fff; border: none;
+      padding: 11px 16px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; width: 100%;
+    }
+    .alert {
+      padding: 12px; border-radius: 10px; font-size: 13px; font-weight: 700; margin-bottom: 14px;
+      background: #ecfdf5; border: 1.5px solid #10b981; color: #064e3b;
+    }
+    .alert.error { background: #fef2f2; border-color: #ef4444; color: #991b1b; }
+    .hidden { display: none !important; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; padding: 10px; background: #ecfdf5; color: #064e3b; font-weight: 800; }
+    td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; }
+    .badge.active { background: #dcfce7; color: #166534; }
+    .badge.inactive { background: #fee2e2; color: #991b1b; }
+    .btn-sm { padding: 5px 10px; border-radius: 6px; border: none; font-size: 11px; font-weight: 700; cursor: pointer; margin-right: 4px; }
+    .btn-warn { background: #fef3c7; color: #92400e; }
+    .btn-del { background: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">M</div>
+      <div>
+        <h1>Medistore Field Force</h1>
+        <p id="welcomeText">Loading workspace...</p>
+      </div>
+    </div>
+    <div class="user-bar">
+      <span id="roleBadge" class="role-pill">...</span>
+      <button onclick="logout()" class="btn-logout">Sign Out</button>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button id="navOverview" class="nav-btn active" onclick="showTab('overview')">Overview & Daily Visits</button>
+    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">Team & Partner IDs (Admin / HR)</button>
+  </div>
+
+  <div class="container">
+    <div id="globalAlert" class="alert hidden"></div>
+
+    <div id="tabOverview" class="grid-2">
+      <div class="card">
+        <h2>Log Field Visit</h2>
+        <form onsubmit="addVisit(event)">
+          <div class="field">
+            <label>Doctor / Chemist / Stockist Name</label>
+            <input id="visitParty" type="text" required placeholder="e.g. City Medical Store" />
+          </div>
+          <div class="field">
+            <label>Area / Location</label>
+            <input id="visitLocation" type="text" required placeholder="e.g. Sevoke Road, Siliguri" />
+          </div>
+          <div class="field">
+            <label>Visit Purpose & Outcome</label>
+            <input id="visitOutcome" type="text" required placeholder="e.g. Order collected / Product demo" />
+          </div>
+          <button type="submit" class="btn-primary">Save Field Visit</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Recent Field Visits</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Party</th><th>Location</th><th>Outcome</th></tr>
+            </thead>
+            <tbody id="visitsTable">
+              <tr><td colspan="4">Loading visits...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabTeam" class="grid-2 hidden">
+      <div class="card">
+        <h2>Issue New Team / Partner Login ID</h2>
+        <form onsubmit="createMember(event)">
+          <div class="field">
+            <label>Full Name / Firm Name</label>
+            <input id="mName" type="text" required placeholder="e.g. Rahul Sharma / Apex Stockist" />
+          </div>
+          <div class="field">
+            <label>Company-Issued Login ID (Email)</label>
+            <input id="mEmail" type="email" required placeholder="rahul@tamzgroup.in" />
+          </div>
+          <div class="field">
+            <label>Company-Issued Password</label>
+            <input id="mPass" type="text" required minlength="6" placeholder="Min 6 characters" />
+          </div>
+          <div class="field">
+            <label>Assigned Role</label>
+            <select id="mRole">
+              <option value="sales_rep">Sales Executive / Field Rep</option>
+              <option value="manager">Area / Regional Manager</option>
+              <option value="hr">HR Manager</option>
+              <option value="local_admin">Local Admin</option>
+              <option value="channel_partner">Channel Partner</option>
+              <option value="stockist">Stockist</option>
+              <option value="super_admin">Super Admin</option>
+            </select>
+          </div>
+          <button type="submit" id="createMemberBtn" class="btn-primary">Create ID & Activate Now</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Active Team, HR & Partners</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Name & ID</th><th>Role</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="membersTable">
+              <tr><td colspan="4">Loading directory...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
+    let sb = null;
+    let currentProfile = null;
+
+    function notify(msg, isError) {
+      const box = document.getElementById('globalAlert');
+      box.textContent = msg;
+      box.className = isError ? 'alert error' : 'alert';
+    }
+
+    function showTab(tab) {
+      document.getElementById('globalAlert').classList.add('hidden');
+      document.getElementById('tabOverview').classList.toggle('hidden', tab !== 'overview');
+      document.getElementById('tabTeam').classList.toggle('hidden', tab !== 'team');
+      document.getElementById('navOverview').classList.toggle('active', tab === 'overview');
+      document.getElementById('navTeam').classList.toggle('active', tab === 'team');
+    }
+
+    async function logout() {
+      if (sb) await sb.auth.signOut();
+      window.location.href = 'index.html';
+    }
+
+    async function boot() {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) { window.location.href = 'index.html'; return; }
+
+      const { data: profile, error } = await sb
+        .from('user_profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .single();
+
+      if (error || !profile || profile.is_active === false) {
+        await logout();
+        return;
+      }
+
+      currentProfile = profile;
+      document.getElementById('welcomeText').textContent = (profile.full_name || profile.email) + ' (' + profile.email + ')';
+      document.getElementById('roleBadge').textContent = profile.role.replace('_', ' ');
+
+      if (['super_admin', 'local_admin', 'hr'].includes(profile.role)) {
+        document.getElementById('navTeam').classList.remove('hidden');
+        loadMembers();
+      }
+      loadVisits();
+    }
+
+    async function loadVisits() {
+      const { data } = await sb.from('daily_visits').select('*').order('created_at', { ascending: false }).limit(20);
+      const tbody = document.getElementById('visitsTable');
+      if (!data || data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4">No field visits logged yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.map(v => `
+        <tr>
+          <td>${v.visit_date || ''}</td>
+          <td>${v.party_name}</td>
+          <td>${v.location || ''}</td>
+          <td>${v.outcome || ''}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function addVisit(e) {
+      e.preventDefault();
+      const { error } = await sb.from('daily_visits').insert({
+        company_id: currentProfile.company_id,
+        user_id: currentProfile.id,
+        party_name: document.getElementById('visitParty').value.trim(),
+        location: document.getElementById('visitLocation').value.trim(),
+        outcome: document.getElementById('visitOutcome').value.trim()
+      });
+      if (error) notify(error.message, true);
+      else {
+        notify('Field visit saved!');
+        e.target.reset();
+        loadVisits();
+      }
+    }
+
+    async function loadMembers() {
+      const { data } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+      const tbody = document.getElementById('membersTable');
+      if (!data) return;
+      tbody.innerHTML = data.map(m => `
+        <tr>
+          <td>${m.full_name || 'User'}<br><small style="color:#64748b">${m.email}</small></td>
+          <td>${m.role.replace('_', ' ')}</td>
+          <td><span class="badge ${m.is_active ? 'active' : 'inactive'}">${m.is_active ? 'Active' : 'Disabled'}</span></td>
+          <td>
+            ${m.id !== currentProfile.id ? `
+              <button class="btn-sm btn-warn" onclick="manageMember('${m.id}', 'toggle_active')">${m.is_active ? 'Disable' : 'Enable'}</button>
+              <button class="btn-sm btn-del" onclick="manageMember('${m.id}', 'delete')">Remove</button>
+            ` : '<small>You</small>'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function createMember(e) {
+      e.preventDefault();
+      const btn = document.getElementById('createMemberBtn');
+      btn.disabled = true;
+      btn.textContent = 'Creating ID...';
+
+      const { error } = await sb.rpc('admin_create_member', {
+        new_email: document.getElementById('mEmail').value.trim(),
+        new_password: document.getElementById('mPass').value,
+        new_full_name: document.getElementById('mName').value.trim(),
+        new_role: document.getElementById('mRole').value
+      });
+
+      if (error) {
+        notify(error.message, true);
+      } else {
+        notify('Account created! Share the Login ID & Password with your team member.');
+        e.target.reset();
+        loadMembers();
+      }
+      btn.disabled = false;
+      btn.textContent = 'Create ID & Activate Now';
+    }
+
+    async function manageMember(id, action) {
+      if (action === 'delete' && !confirm('Permanently remove this member and their login ID?')) return;
+      const { error } = await sb.rpc('admin_manage_member', { target_user_id: id, action_type: action });
+      if (error) notify(error.message, true);
+      else {
+        notify('Member updated.');
+        loadMembers();
+      }
+    }
+
+    (function loadSdk() {
+      const s = document.createElement('script');
+      s.src = 'https://' + 'cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
+      s.onload = boot;
+      document.head.appendChild(s);
+    })();
+  </script>
+</body>
+</html>
