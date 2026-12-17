@@ -22,7 +22,6 @@ async function initHrAndStockModule() {
   if (canSeeStock) await loadStockInventory();
 }
 
-// --- IN-APP NOTIFICATION BELL & COMPANY BROADCASTS ---
 async function sendBroadcastAlert(e) {
   e.preventDefault();
   const { error } = await sb.from('notifications').insert({
@@ -34,7 +33,7 @@ async function sendBroadcastAlert(e) {
     category: 'broadcast'
   });
   if (error) notify(error.message, true);
-  else { notify('Broadcast alert sent to all staff & partners!'); e.target.reset(); loadNotifications(); }
+  else { notify('Broadcast flash alert published across all dashboards!'); e.target.reset(); loadNotifications(); }
 }
 
 async function loadNotifications() {
@@ -44,12 +43,19 @@ async function loadNotifications() {
   const badge = document.getElementById('notifCountBadge');
   if (badge) badge.textContent = unread;
 
+  // Populate live top Flash Broadcast Ticker
+  const latestBroadcast = list.find(n => n.category === 'broadcast' || n.recipient_id === null);
+  const flashBar = document.getElementById('flashBroadcastBar');
+  const flashText = document.getElementById('flashBroadcastText');
+  if (flashBar && flashText && latestBroadcast) {
+    flashText.textContent = '📢 ' + latestBroadcast.title + ': ' + latestBroadcast.body;
+    flashBar.classList.remove('hidden');
+  }
+
   const box = document.getElementById('notifListBox');
   if (!box) return;
-  if (list.length === 0) {
-    box.innerHTML = '<p style="font-size:13px;color:#64748b;">No notifications yet.</p>';
-    return;
-  }
+  if (list.length === 0) { box.innerHTML = '<p style="font-size:13px;color:#64748b;">No notifications yet.</p>'; return; }
+
   box.innerHTML = list.map(n =>
     '<div style="padding:10px;border-left:4px solid ' + (n.is_read ? '#cbd5e1' : '#10b981') + ';background:#f8fafc;border-radius:8px;margin-bottom:8px;">' +
     '<strong>' + n.title + '</strong> <small style="color:#64748b;">(' + new Date(n.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) + ')</small>' +
@@ -62,7 +68,6 @@ async function markAllNotificationsRead() {
   loadNotifications();
 }
 
-// --- HR LEAVE, SALARY & TA/DA ---
 async function submitLeaveRequest(e) {
   e.preventDefault();
   const { error } = await sb.from('leave_requests').insert({
@@ -154,7 +159,6 @@ async function decideTada(id, status) {
   if (error) notify(error.message, true); else { notify('TA/DA claim ' + status); loadHrAndTada(); }
 }
 
-// --- BATCH & EXPIRY FEFO STOCK LEDGER ---
 async function updateStockQty(e) {
   e.preventDefault();
   const r = currentProfile.role;
@@ -174,14 +178,8 @@ async function updateStockQty(e) {
   }
 
   const { error } = await sb.from('stock_inventory').upsert({
-    company_id: currentProfile.company_id,
-    product_id: prodId,
-    owner_type: ownerType,
-    owner_id: ownerId,
-    batch_no: batchNo,
-    expiry_date: expDate,
-    qty_available: qty,
-    updated_at: new Date().toISOString()
+    company_id: currentProfile.company_id, product_id: prodId, owner_type: ownerType, owner_id: ownerId,
+    batch_no: batchNo, expiry_date: expDate, qty_available: qty, updated_at: new Date().toISOString()
   }, { onConflict: 'product_id,owner_type,owner_id,batch_no' });
 
   if (error) notify(error.message, true);
@@ -201,7 +199,6 @@ async function loadStockInventory() {
       dists.map(d => '<option value="' + d.id + '">' + d.full_name + '</option>').join('');
   }
 
-  // Ordered by earliest expiry_date first (FEFO: First-Expired, First-Out)
   const { data: stocks } = await sb.from('stock_inventory').select('*').order('expiry_date', { ascending: true, nullsFirst: false });
   const prodMap = Object.fromEntries(allProducts.map(p => [p.id, p.name]));
   const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
@@ -212,11 +209,8 @@ async function loadStockInventory() {
       const holder = s.owner_type === 'master_hq' ? 'Master HQ (VP/Super Admin)'
         : (s.owner_type === 'warehouse_ops' ? 'Warehouse (Accounts/Logistics)' : 'Partner: ' + (nameMap[s.owner_id] || 'Distributor'));
       const isNearExpiry = s.expiry_date && ((new Date(s.expiry_date) - new Date()) / (1000 * 3600 * 24) <= 90);
-      const expBadge = s.expiry_date
-        ? '<span class="badge ' + (isNearExpiry ? 'disabled' : 'online') + '">Exp: ' + s.expiry_date + '</span>'
-        : '<small>No Expiry</small>';
-
+      const expBadge = s.expiry_date ? '<span class="badge ' + (isNearExpiry ? 'disabled' : 'online') + '">Exp: ' + s.expiry_date + '</span>' : '<small>No Expiry</small>';
       return '<tr><td><strong>' + (prodMap[s.product_id] || 'Product') + '</strong><br><small>Batch: ' + (s.batch_no || '—') + '</small></td><td>' + holder + '</td><td>' + expBadge + '</td><td><strong>' + s.qty_available + '</strong></td></tr>';
-    }).join('') || '<tr><td colspan="4">No batch stock entries in your permitted bucket yet.</td></tr>';
+    }).join('') || '<tr><td colspan="4">No batch stock entries yet.</td></tr>';
   }
 }
