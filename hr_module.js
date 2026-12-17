@@ -24,9 +24,14 @@ async function initHrAndStockModule() {
   const canSeeStock = ['super_admin', 'vp', 'accounts_manager', 'accounts', 'logistics_manager', 'logistics', 'channel_partner', 'stockist'].includes(r);
   if (canSeeStock) document.getElementById('navStock').classList.remove('hidden');
 
+  // Salary & Deductions Builder: Strictly VP & Super Admin Only (HR cannot access)
   if (['super_admin', 'vp'].includes(r)) {
     document.getElementById('vpSalaryCard').classList.remove('hidden');
     document.getElementById('masterStockCard').classList.remove('hidden');
+  }
+  if (r === 'hr') {
+    const salCard = document.getElementById('salaryLedgerCard');
+    if (salCard) salCard.classList.add('hidden');
   }
 
   if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
@@ -50,7 +55,7 @@ async function sendBroadcastAlert(e) {
 }
 
 async function loadNotifications() {
-  const { data } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(15);
+  const { data } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(20);
   const list = data || [];
   const badge = document.getElementById('notifCountBadge');
   if (badge) badge.textContent = list.filter(n => !n.is_read).length;
@@ -100,18 +105,46 @@ async function submitTadaClaim(e) {
   else { notify('TA/DA report & receipt submitted!'); pendingTadaReceipt = null; e.target.reset(); loadHrAndTada(); }
 }
 
+function previewNetSalary() {
+  const basic = parseFloat(document.getElementById('salBasic')?.value) || 0;
+  const hra = parseFloat(document.getElementById('salHra')?.value) || 0;
+  const inc = parseFloat(document.getElementById('salInc')?.value) || 0;
+  const tada = parseFloat(document.getElementById('salTada')?.value) || 0;
+  const pf = parseFloat(document.getElementById('salPf')?.value) || 0;
+  const tds = parseFloat(document.getElementById('salTds')?.value) || 0;
+  const gross = basic + hra + inc + tada;
+  const ded = pf + tds;
+  const net = gross - ded;
+  const box = document.getElementById('salaryNetPreview');
+  if (box) box.textContent = 'Gross Earnings: ₹' + gross.toFixed(2) + ' − Total Deductions: ₹' + ded.toFixed(2) + ' = Net Payable: ₹' + net.toFixed(2);
+}
+
 async function saveSalaryRecord(e) {
   e.preventDefault();
   const basic = parseFloat(document.getElementById('salBasic').value) || 0;
+  const hra = parseFloat(document.getElementById('salHra').value) || 0;
   const inc = parseFloat(document.getElementById('salInc').value) || 0;
   const tada = parseFloat(document.getElementById('salTada').value) || 0;
+  const pf = parseFloat(document.getElementById('salPf').value) || 0;
+  const tds = parseFloat(document.getElementById('salTds').value) || 0;
+  const netPaid = (basic + hra + inc + tada) - (pf + tds);
+
   const { error } = await sb.from('salary_records').insert({
-    company_id: currentProfile.company_id, user_id: document.getElementById('salUser').value,
-    month_label: document.getElementById('salMonth').value.trim(), basic_salary: basic,
-    incentive: inc, tada_payout: tada, net_paid: basic + inc + tada, created_by: currentProfile.id
+    company_id: currentProfile.company_id,
+    user_id: document.getElementById('salUser').value,
+    month_label: document.getElementById('salMonth').value.trim(),
+    basic_salary: basic,
+    hra_allowance: hra,
+    incentive: inc,
+    tada_payout: tada,
+    pf_esic_deduction: pf,
+    tds_advance_deduction: tds,
+    deduction_notes: document.getElementById('salDedNote').value.trim() || null,
+    net_paid: netPaid.toFixed(2),
+    created_by: currentProfile.id
   });
   if (error) notify(error.message, true);
-  else { notify('Payroll saved!'); e.target.reset(); loadHrAndTada(); }
+  else { notify('Payroll slip with deductions saved! Net Paid: ₹' + netPaid.toFixed(2)); e.target.reset(); loadHrAndTada(); }
 }
 
 async function loadHrAndTada() {
@@ -138,7 +171,7 @@ async function loadHrAndTada() {
   if (tdTbody) {
     tdTbody.innerHTML = (claims || []).map(c => {
       const total = (Number(c.ta_amount) + Number(c.da_amount)).toFixed(2);
-      const proof = c.receipt_url ? ' <a href="' + c.receipt_url + '" target="_blank" style="color:#059669;font-weight:700;">[Proof ↗]</a>' : '';
+      const proof = c.receipt_url ? ' <a href="' + c.receipt_url + '" target="_blank" style="color:#059669;font-weight:700;">[Bill ↗]</a>' : '';
       const btns = (canVerifyTada && c.status === 'pending' && c.user_id !== currentProfile.id)
         ? '<button class="btn-sm btn-view" onclick="decideTada(\'' + c.id + '\',\'approved\')">Verify</button><button class="btn-sm btn-del" onclick="decideTada(\'' + c.id + '\',\'rejected\')">Reject</button>'
         : c.status.toUpperCase();
@@ -146,12 +179,15 @@ async function loadHrAndTada() {
     }).join('') || '<tr><td colspan="4">No TA/DA claims visible.</td></tr>';
   }
 
-  const { data: sals } = await sb.from('salary_records').select('*').order('created_at', { ascending: false });
-  const salTbody = document.getElementById('salaryTable');
-  if (salTbody) {
-    salTbody.innerHTML = (sals || []).map(s =>
-      '<tr><td>' + (nameMap[s.user_id] || 'Me') + '</td><td>' + s.month_label + '</td><td>₹' + s.basic_salary + '</td><td>₹' + s.tada_payout + '</td><td><strong>₹' + s.net_paid + '</strong></td></tr>'
-    ).join('') || '<tr><td colspan="5">No salary slips available.</td></tr>';
+  if (r !== 'hr') {
+    const { data: sals } = await sb.from('salary_records').select('*').order('created_at', { ascending: false });
+    const salTbody = document.getElementById('salaryTable');
+    if (salTbody) {
+      salTbody.innerHTML = (sals || []).map(s => {
+        const totDed = (Number(s.pf_esic_deduction || 0) + Number(s.tds_advance_deduction || 0)).toFixed(2);
+        return '<tr><td>' + (nameMap[s.user_id] || 'Me') + '</td><td>' + s.month_label + '</td><td>₹' + s.basic_salary + ' (+₹' + (Number(s.hra_allowance || 0) + Number(s.incentive || 0) + Number(s.tada_payout || 0)).toFixed(0) + ')</td><td style="color:#b91c1c;">−₹' + totDed + '</td><td><strong>₹' + s.net_paid + '</strong></td></tr>';
+      }).join('') || '<tr><td colspan="5">No salary slips available.</td></tr>';
+    }
   }
 }
 
