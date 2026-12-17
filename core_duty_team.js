@@ -1,11 +1,17 @@
 let leafletMap = null;
 let leafletLayerGroup = null;
+let manualFallbackCoords = null;
 
 function ensureLeafletMap(lat, lng) {
   const container = document.getElementById('realInteractiveMap');
-  if (!container || typeof L === 'undefined') return null;
+  if (!container) return null;
 
-  const centerLat = lat || 26.7271; // Default: Siliguri HQ
+  if (typeof L === 'undefined') {
+    container.innerHTML = '<div style="padding:24px;text-align:center;color:#b91c1c;font-weight:700;">Map library still loading — please wait 2 seconds and click Refresh Map.</div>';
+    return null;
+  }
+
+  const centerLat = lat || 26.7271; // Siliguri, West Bengal default
   const centerLng = lng || 88.3953;
 
   if (!leafletMap) {
@@ -15,9 +21,25 @@ function ensureLeafletMap(lat, lng) {
       attribution: '&copy; OpenStreetMap'
     }).addTo(leafletMap);
     leafletLayerGroup = L.layerGroup().addTo(leafletMap);
+
+    // Allow clicking anywhere on the map to set current pin if device GPS is blocked
+    leafletMap.on('click', function(e) {
+      manualFallbackCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+      L.marker([e.latlng.lat, e.latlng.lng]).addTo(leafletLayerGroup)
+        .bindPopup('<strong>📌 Manual Pin Set Here</strong><br>' + e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5) + '<br>Now tap Start Duty or Geo-Tag Visit!')
+        .openPopup();
+      notify('Manual map location pinned (' + e.latlng.lat.toFixed(4) + ', ' + e.latlng.lng.toFixed(4) + '). You can now Start Duty or Save Client!');
+    });
   }
-  setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 200);
+  setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 250);
   return leafletMap;
+}
+
+async function getSmartGeoLocation() {
+  const gps = await getGeoLocation();
+  if (gps && gps.lat && gps.lng) return gps;
+  if (manualFallbackCoords) return manualFallbackCoords;
+  return { lat: null, lng: null };
 }
 
 function plotClientsIntoLayer(boundsList) {
@@ -29,20 +51,20 @@ function plotClientsIntoLayer(boundsList) {
     if (isNaN(cLat) || isNaN(cLng)) return;
 
     const marker = L.circleMarker([cLat, cLng], {
-      radius: 8,
+      radius: 9,
       fillColor: p.business_type === 'distributor' || p.business_type === 'wholesale' ? '#d97706' : '#059669',
       color: '#ffffff',
       weight: 2,
       opacity: 1,
-      fillOpacity: 0.92
+      fillOpacity: 0.95
     }).addTo(leafletLayerGroup);
 
     const gUrl = 'https://google.com' + cLat + ',' + cLng;
     marker.bindPopup(
       '<strong>🏪 ' + p.shop_name + '</strong> (' + p.business_type.toUpperCase() + ')<br>' +
       'Owner: ' + p.owner_name + ' • ' + p.phone + '<br>' +
-      'Visit Status: <strong>' + (p.last_visit_outcome || 'Not Visited') + '</strong><br>' +
-      '<a href="' + gUrl + '" target="_blank" style="color:#059669;font-weight:700;">Open in Google Maps ↗</a>'
+      'Visit: <strong>' + (p.last_visit_outcome || 'Not Visited') + '</strong><br>' +
+      '<a href="' + gUrl + '" target="_blank" style="color:#059669;font-weight:700;">Navigate in Google Maps ↗</a>'
     );
     boundsList.push([cLat, cLng]);
   });
@@ -57,11 +79,11 @@ function plotAllClientsOnRealMap() {
 
   const box = document.getElementById('liveRoadmapTimeline');
   if (bounds.length === 0) {
-    if (box) box.innerHTML = 'No clients have GPS coordinates saved yet. Add a client with Location enabled or punch in to plot pins.';
+    if (box) box.innerHTML = 'No clients have GPS coordinates saved yet. Tip: Click anywhere on the map above to drop a pin, or enable Location in your browser settings.';
     return;
   }
   map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
-  if (box) box.innerHTML = '<strong>Showing ' + bounds.length + ' Geo-Tagged Client / Retailer / Distributor Pins on Map.</strong> Click any pin for details.';
+  if (box) box.innerHTML = '<strong>Showing ' + bounds.length + ' Geo-Tagged Client / Retailer / Distributor Pins.</strong> Click any pin for shop details.';
 }
 
 async function checkTodayDuty() {
@@ -78,7 +100,7 @@ async function checkTodayDuty() {
     document.getElementById('btnPunchOut')?.classList.remove('hidden');
     if (!gpsAutoTimer) gpsAutoTimer = setInterval(() => recordCheckpoint('Auto Route Ping', true), 180000);
   } else {
-    statusEl.textContent = 'Not punched in yet today. Capture selfie (optional) & tap Start Duty.';
+    statusEl.textContent = 'Not punched in yet today. Tap Start Duty (or click map to drop manual pin if browser GPS is blocked).';
     document.getElementById('btnPunchIn')?.classList.remove('hidden');
     document.getElementById('btnCheckpoint')?.classList.add('hidden');
     document.getElementById('btnPunchOut')?.classList.add('hidden');
@@ -107,17 +129,19 @@ async function loadMyLiveRoadmap(targetUserId) {
   if (leafletLayerGroup) leafletLayerGroup.clearLayers();
   const bounds = [];
 
-  // Always plot geo-tagged clients/retailers on the map
   plotClientsIntoLayer(bounds);
 
   if (!shifts || shifts.length === 0) {
-    const geo = await getGeoLocation();
+    const geo = await getSmartGeoLocation();
     if (geo.lat && geo.lng && map && leafletLayerGroup) {
-      L.marker([geo.lat, geo.lng]).addTo(leafletLayerGroup).bindPopup('<strong>📍 Your Current Live GPS Position</strong>').openPopup();
+      L.marker([geo.lat, geo.lng]).addTo(leafletLayerGroup).bindPopup('<strong>📍 Current Live Position</strong>').openPopup();
       bounds.push([geo.lat, geo.lng]);
     }
     if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 15 });
-    if (box) box.innerHTML = 'No duty punch-in recorded today yet for this user. Showing current GPS & ' + (allParties || []).filter(p => p.lat && p.lng).length + ' geo-tagged client pins.';
+    const geoMsg = geo.lat
+      ? 'Live GPS active (' + geo.lat.toFixed(4) + ', ' + geo.lng.toFixed(4) + '). '
+      : '⚠️ Browser GPS blocked — allow Location in browser padlock icon OR tap anywhere on the map above to drop a pin. ';
+    if (box) box.innerHTML = geoMsg + 'Showing ' + (allParties || []).filter(p => p.lat && p.lng).length + ' geo-tagged client pins.';
     if (mapLink) mapLink.classList.add('hidden');
     return;
   }
@@ -125,7 +149,7 @@ async function loadMyLiveRoadmap(targetUserId) {
   const { data: points } = await sb.from('route_breadcrumbs').select('*').in('shift_id', shifts.map(s => s.id)).order('recorded_at', { ascending: true });
   if (!points || points.length === 0) {
     if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 15 });
-    if (box) box.innerHTML = 'Duty started — waiting for GPS checkpoints.';
+    if (box) box.innerHTML = 'Duty started — tap "Geo-Tag Visit + Selfie" or click the map to drop your first stop.';
     return;
   }
 
@@ -170,7 +194,7 @@ async function loadMyLiveRoadmap(targetUserId) {
 }
 
 async function punchInDuty() {
-  const geo = await getGeoLocation();
+  const geo = await getSmartGeoLocation();
   const selfie = pendingFieldSelfie;
   const { data, error } = await sb.from('attendance_shifts').insert({
     company_id: currentProfile.company_id, user_id: currentProfile.id,
@@ -185,13 +209,17 @@ async function punchInDuty() {
     });
   }
   pendingFieldSelfie = null;
-  notify('Duty started with GPS & Selfie!'); await checkTodayDuty(); await loadMyLiveRoadmap();
+  notify('Duty started' + (geo.lat ? ' with GPS location!' : ' (Click map to drop pin if GPS blocked).'));
+  await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
 async function recordCheckpoint(label, isSilent) {
   if (!activeShift) return;
-  const geo = await getGeoLocation();
-  if (!geo.lat || !geo.lng) { if (!isSilent) notify('Enable GPS permission on your phone.', true); return; }
+  const geo = await getSmartGeoLocation();
+  if (!geo.lat || !geo.lng) {
+    if (!isSilent) notify('Browser GPS is blocked — click anywhere on the street map first to pin your location, then tap Geo-Tag Visit!', true);
+    return;
+  }
   const customNote = !isSilent ? (document.getElementById('visitStopNote')?.value.trim() || label) : label;
   await sb.from('route_breadcrumbs').insert({
     company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
@@ -200,14 +228,14 @@ async function recordCheckpoint(label, isSilent) {
   if (!isSilent) {
     pendingFieldSelfie = null;
     if (document.getElementById('visitStopNote')) document.getElementById('visitStopNote').value = '';
-    notify('Visit geo-tag & selfie recorded on map!');
+    notify('Visit geo-tag & selfie plotted on map!');
   }
   await loadMyLiveRoadmap();
 }
 
 async function punchOutDuty() {
   if (!activeShift) return;
-  const geo = await getGeoLocation();
+  const geo = await getSmartGeoLocation();
   const selfie = pendingFieldSelfie;
   await sb.from('attendance_shifts').update({
     punch_out_at: new Date().toISOString(), punch_out_lat: geo.lat, punch_out_lng: geo.lng, punch_out_selfie: selfie, status: 'completed'
