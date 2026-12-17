@@ -35,6 +35,9 @@ function showTab(tab) {
     const nav = document.getElementById('nav' + cap);
     if (nav) nav.classList.toggle('active', tab === t);
   });
+  if (tab === 'sales' && typeof routeMapInstance !== 'undefined' && routeMapInstance) {
+    setTimeout(() => routeMapInstance.invalidateSize(), 200);
+  }
 }
 
 function getGeoLocation() {
@@ -43,7 +46,7 @@ function getGeoLocation() {
     navigator.geolocation.getCurrentPosition(
       pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
       () => resolve({ lat: null, lng: null }),
-      { enableHighAccuracy: true, timeout: 7000 }
+      { enableHighAccuracy: true, timeout: 8000 }
     );
   });
 }
@@ -117,10 +120,11 @@ async function checkTodayDuty() {
   activeShift = (data && data.length > 0 && data[0].status === 'active') ? data[0] : null;
   const statusEl = document.getElementById('dutyStatusText');
   if (activeShift) {
-    statusEl.textContent = '● Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
+    statusEl.textContent = '● Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Auto GPS Route Active)';
     document.getElementById('btnPunchIn').classList.add('hidden');
     document.getElementById('btnCheckpoint').classList.remove('hidden');
     document.getElementById('btnPunchOut').classList.remove('hidden');
+    if (typeof startAutoGpsTracker === 'function') startAutoGpsTracker();
   } else {
     statusEl.textContent = 'Not punched in yet today.';
     document.getElementById('btnPunchIn').classList.remove('hidden');
@@ -130,23 +134,9 @@ async function checkTodayDuty() {
 }
 
 async function loadMyLiveRoadmap(targetUserId) {
-  const uid = targetUserId || currentProfile.id;
-  const today = new Date().toISOString().split('T')[0];
-  const { data: shifts } = await sb.from('attendance_shifts').select('id').eq('user_id', uid).eq('shift_date', today);
-  const box = document.getElementById('liveRoadmapTimeline');
-  const mapLink = document.getElementById('fullRouteMapLink');
-  if (!shifts || shifts.length === 0) { box.innerHTML = 'No punch-in recorded today yet.'; mapLink.classList.add('hidden'); return; }
-
-  const { data: points } = await sb.from('route_breadcrumbs').select('*').in('shift_id', shifts.map(s => s.id)).order('recorded_at', { ascending: true });
-  if (!points || points.length === 0) { box.innerHTML = 'Duty started — waiting for GPS checkpoints.'; return; }
-
-  mapLink.href = 'https://' + 'google.com' + points.map(p => p.lat + ',' + p.lng).join('/');
-  mapLink.classList.remove('hidden');
-  box.innerHTML = points.map((pt, idx) =>
-    '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
-    '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
-    ' <a href="https://' + 'google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + ' ↗]</a></div>'
-  ).join('');
+  if (typeof renderVisualRoadmap === 'function') {
+    await renderVisualRoadmap(targetUserId || currentProfile.id);
+  }
 }
 
 async function punchInDuty() {
@@ -155,7 +145,7 @@ async function punchInDuty() {
   if (error) { notify(error.message, true); return; }
   activeShift = data;
   if (geo.lat && geo.lng) await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: 'Duty Punch-In Start' });
-  notify('Duty started!'); await checkTodayDuty(); await loadMyLiveRoadmap();
+  notify('Duty started & GPS geo-tag recorded!'); await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
 async function recordCheckpoint(label) {
@@ -163,7 +153,7 @@ async function recordCheckpoint(label) {
   const geo = await getGeoLocation();
   if (!geo.lat || !geo.lng) { notify('Enable GPS permission on your phone.', true); return; }
   await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: label });
-  notify('GPS Checkpoint added!'); await loadMyLiveRoadmap();
+  notify('GPS Checkpoint added to roadmap!'); await loadMyLiveRoadmap();
 }
 
 async function punchOutDuty() {
@@ -186,13 +176,13 @@ async function loadAttendanceAndRoutes() {
     const sh = shiftMap[s.id];
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
-    const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Load Live Roadmap</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
+    const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Load Live Map</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
     return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
   }).join('');
 }
 
 async function viewStaffLiveRoadmap(userId, staffName) {
-  showTab('sales'); document.getElementById('liveRoadmapCard').classList.remove('hidden'); notify('Showing live GPS roadmap for ' + staffName); await loadMyLiveRoadmap(userId);
+  showTab('sales'); document.getElementById('liveRoadmapCard').classList.remove('hidden'); notify('Showing live GPS route map for ' + staffName); await loadMyLiveRoadmap(userId);
 }
 
 function populateAllowedRoles(myRole) {
