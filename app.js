@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
-let gpsAutoTimer = null;
+let gpsAutoTimer = null, pendingFieldSelfie = null;
 
 const ROLE_META = {
   super_admin: { label: 'Super Admin', rank: 100 },
@@ -40,6 +40,27 @@ function showTab(tab) {
   });
 }
 
+function handleFieldSelfieCapture(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxW = 480;
+      const scale = Math.min(1, maxW / img.width);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      pendingFieldSelfie = canvas.toDataURL('image/jpeg', 0.72);
+      notify('Selfie photo attached & compressed! Ready for Punch-In / Visit Stop.');
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 function getGeoLocation() {
   return new Promise(resolve => {
     if (!navigator.geolocation) return resolve({ lat: null, lng: null });
@@ -72,7 +93,6 @@ async function boot() {
 
   currentProfile = profile;
   const r = profile.role;
-  const myRank = ROLE_META[r]?.rank || 0;
 
   await sb.rpc('update_presence', { status_event: 'login' });
   setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }); }, 45000);
@@ -81,7 +101,6 @@ async function boot() {
   document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
   document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
 
-  // Strict Role-Based Tab & UI Isolation
   const isSalesOrAdmin = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r);
   const canSeeClients = isSalesOrAdmin || ['channel_partner', 'stockist', 'hr'].includes(r);
   if (!canSeeClients) document.getElementById('navSales').classList.add('hidden');
@@ -96,7 +115,6 @@ async function boot() {
 
   if (['super_admin', 'vp'].includes(r)) document.getElementById('productEditorCard').classList.remove('hidden');
 
-  // Team Attendance visible ONLY to team supervisors & HR (NOT Accounts Executives, Logistics Executives, or Partners)
   const canSeeAttendance = ['super_admin', 'vp', 'local_admin', 'hr', 'regional_manager', 'sales_manager', 'senior_sales', 'accounts_manager', 'logistics_manager'].includes(r);
   if (canSeeAttendance) document.getElementById('navAttendance').classList.remove('hidden');
 
@@ -120,7 +138,6 @@ async function boot() {
   if (typeof initBeatAndBillingModule === 'function') await initBeatAndBillingModule();
   if (typeof initManufacturingModule === 'function') await initManufacturingModule();
 
-  // Default landing tab for non-sales roles
   if (!canSeeClients) {
     if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
     else showTab('products');
@@ -140,7 +157,7 @@ async function checkTodayDuty() {
     document.getElementById('btnPunchOut').classList.remove('hidden');
     if (!gpsAutoTimer) gpsAutoTimer = setInterval(() => recordCheckpoint('Auto Route Ping', true), 180000);
   } else {
-    statusEl.textContent = 'Not punched in yet today.';
+    statusEl.textContent = 'Not punched in yet today. Capture selfie (optional) & tap Start Duty.';
     document.getElementById('btnPunchIn').classList.remove('hidden');
     document.getElementById('btnCheckpoint').classList.add('hidden');
     document.getElementById('btnPunchOut').classList.add('hidden');
@@ -180,36 +197,65 @@ async function loadMyLiveRoadmap(targetUserId) {
     mapLink.classList.remove('hidden');
   }
 
-  box.innerHTML = points.map((pt, idx) =>
-    '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
-    '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
-    ' <a href="https://' + 'google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + ' ↗]</a></div>'
-  ).join('');
+  box.innerHTML = points.map((pt, idx) => {
+    const selfieLink = pt.selfie_url ? ' <a href="' + pt.selfie_url + '" target="_blank" style="color:#0284c7;font-weight:800;margin-left:6px;">[📷 Selfie ↗]</a>' : '';
+    return '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
+      '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
+      ' <a href="https://' + 'google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + ' ↗]</a>' + selfieLink + '</div>';
+  }).join('');
 }
 
 async function punchInDuty() {
   const geo = await getGeoLocation();
-  const { data, error } = await sb.from('attendance_shifts').insert({ company_id: currentProfile.company_id, user_id: currentProfile.id, punch_in_lat: geo.lat, punch_in_lng: geo.lng, status: 'active' }).select().single();
+  const selfie = pendingFieldSelfie;
+  const { data, error } = await sb.from('attendance_shifts').insert({
+    company_id: currentProfile.company_id, user_id: currentProfile.id,
+    punch_in_lat: geo.lat, punch_in_lng: geo.lng, punch_in_selfie: selfie, status: 'active'
+  }).select().single();
   if (error) { notify(error.message, true); return; }
   activeShift = data;
-  if (geo.lat && geo.lng) await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: 'Duty Punch-In Start' });
-  notify('Duty started & plotted on live map!'); await checkTodayDuty(); await loadMyLiveRoadmap();
+  if (geo.lat && geo.lng) {
+    await sb.from('route_breadcrumbs').insert({
+      company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
+      lat: geo.lat, lng: geo.lng, label: 'Duty Punch-In Start', selfie_url: selfie
+    });
+  }
+  pendingFieldSelfie = null;
+  notify('Duty started with GPS & Selfie geo-tag!'); await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
 async function recordCheckpoint(label, isSilent) {
   if (!activeShift) return;
   const geo = await getGeoLocation();
   if (!geo.lat || !geo.lng) { if (!isSilent) notify('Enable GPS permission on your phone.', true); return; }
-  await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: label });
-  if (!isSilent) notify('GPS Checkpoint added to map!');
+  const customNote = !isSilent ? (document.getElementById('visitStopNote')?.value.trim() || label) : label;
+  await sb.from('route_breadcrumbs').insert({
+    company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
+    lat: geo.lat, lng: geo.lng, label: customNote, selfie_url: isSilent ? null : pendingFieldSelfie
+  });
+  if (!isSilent) {
+    pendingFieldSelfie = null;
+    if (document.getElementById('visitStopNote')) document.getElementById('visitStopNote').value = '';
+    notify('Visit geo-tag & selfie recorded!');
+  }
   await loadMyLiveRoadmap();
 }
 
 async function punchOutDuty() {
   if (!activeShift) return;
   const geo = await getGeoLocation();
-  await sb.from('attendance_shifts').update({ punch_out_at: new Date().toISOString(), punch_out_lat: geo.lat, punch_out_lng: geo.lng, status: 'completed' }).eq('id', activeShift.id);
-  notify('Duty completed!'); await checkTodayDuty(); await loadMyLiveRoadmap();
+  const selfie = pendingFieldSelfie;
+  await sb.from('attendance_shifts').update({
+    punch_out_at: new Date().toISOString(), punch_out_lat: geo.lat, punch_out_lng: geo.lng, punch_out_selfie: selfie, status: 'completed'
+  }).eq('id', activeShift.id);
+  if (geo.lat && geo.lng) {
+    await sb.from('route_breadcrumbs').insert({
+      company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
+      lat: geo.lat, lng: geo.lng, label: 'Duty Punch-Out End', selfie_url: selfie
+    });
+  }
+  pendingFieldSelfie = null;
+  notify('Duty completed & logged out!'); await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
 async function loadAttendanceAndRoutes() {
@@ -225,8 +271,9 @@ async function loadAttendanceAndRoutes() {
     const sh = shiftMap[s.id];
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
+    const inSelfie = sh && sh.punch_in_selfie ? ' <a href="' + sh.punch_in_selfie + '" target="_blank">[In Selfie ↗]</a>' : '';
     const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">View Live Map</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
-    return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
+    return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + inSelfie + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
   }).join('');
 }
 
