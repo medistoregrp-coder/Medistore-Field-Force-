@@ -4,118 +4,231 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Medistore Field Force — CRM & SaaS Portal</title>
-  <script>
-    ['https://' + 'cdn.' + 'tailwindcss.com', 'https://' + 'cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2'].forEach(u => {
-      document.write('<scr' + 'ipt src="' + u + '"><\/scr' + 'ipt>');
-    });
-  </script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: linear-gradient(145deg, #042f2e 0%, #064e3b 48%, #d1fae5 100%);
+      color: #0f172a;
+    }
+    .card {
+      width: 100%;
+      max-width: 430px;
+      background: #ffffff;
+      border: 2px solid #065f46;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 24px 48px -12px rgba(4, 47, 46, 0.45);
+    }
+    .header {
+      background: linear-gradient(135deg, #022c22 0%, #065f46 100%);
+      color: #ffffff;
+      padding: 28px 24px 24px;
+      margin: 0 0 20px 0;
+      text-align: center;
+      border-bottom: 3px solid #10b981;
+    }
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 24px;
+      margin-bottom: 10px;
+      box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
+    }
+    h1 { font-size: 22px; font-weight: 800; margin: 0; color: #ffffff; letter-spacing: -0.02em; }
+    .subtitle { margin: 6px 0 0; color: #a7f3d0; font-size: 13px; font-weight: 500; }
+    .body-pad { padding: 0 24px 26px; }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #ecfdf5;
+      border: 1.5px solid #a7f3d0;
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+    }
+    .tab-btn {
+      padding: 9px 8px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      background: transparent;
+      color: #065f46;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: #064e3b;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(6, 78, 59, 0.25);
+    }
+    .field { margin-bottom: 15px; }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #064e3b;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      color: #0f172a;
+      font-size: 15px;
+      font-weight: 600;
+      outline: none;
+    }
+    input::placeholder { color: #64748b; font-weight: 400; }
+    input:focus {
+      background: #ffffff;
+      border-color: #059669;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #065f46 0%, #059669 100%);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);
+    }
+    .btn-primary:hover { background: #047857; }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .link-wrap { text-align: center; margin-top: 14px; }
+    .btn-link {
+      background: none;
+      border: none;
+      color: #047857;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .hidden { display: none !important; }
+    .alert {
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      background: #ecfdf5;
+      border: 1.5px solid #10b981;
+      color: #064e3b;
+    }
+    .alert.error {
+      background: #fef2f2;
+      border-color: #ef4444;
+      color: #991b1b;
+    }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+<body>
 
-  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-8">
-    <div class="text-center mb-6">
-      <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 font-bold text-xl mb-3">
-        M
-      </div>
-      <h1 class="text-2xl font-bold tracking-tight">Medistore Field Force</h1>
-      <p class="text-sm text-slate-400 mt-1">Tamz Group Sales CRM & Multi-Tenant SaaS</p>
+  <div class="card">
+    <div class="header">
+      <div class="logo">M</div>
+      <h1>Medistore Field Force</h1>
+      <p class="subtitle">Tamz Group Sales CRM & Multi-Tenant SaaS</p>
     </div>
 
-    <!-- Alert Banner -->
-    <div id="alertBox" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
+    <div class="body-pad">
+      <div id="alertBox" class="alert hidden"></div>
 
-    <!-- Mode Tabs (Hidden during Invite/Password Setup) -->
-    <div id="authTabs" class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl mb-6">
-      <button id="tabLogin" onclick="switchMode('login')" class="py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white transition">
-        Team Sign In
-      </button>
-      <button id="tabSignup" onclick="switchMode('signup')" class="py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-white transition">
-        New SaaS Company
-      </button>
-    </div>
-
-    <!-- Login Form -->
-    <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
-      <div>
-        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Work Email</label>
-        <input id="loginEmail" type="email" required placeholder="crm@tamzgroup.in"
-          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Password</label>
-        <input id="loginPassword" type="password" required placeholder="••••••••"
-          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
-      </div>
-      <button type="submit" id="loginBtn"
-        class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm transition">
-        Sign In to Workspace
-      </button>
-      <div class="text-center">
-        <button type="button" onclick="handleForgotPassword()" class="text-xs text-emerald-400 hover:underline">
-          First time / Forgot password? Send setup link
+      <div id="authTabs" class="tabs">
+        <button id="tabLogin" type="button" onclick="switchMode('login')" class="tab-btn active">
+          Team Sign In
+        </button>
+        <button id="tabSignup" type="button" onclick="switchMode('signup')" class="tab-btn">
+          New SaaS Company
         </button>
       </div>
-    </form>
 
-    <!-- New SaaS Company Registration Form -->
-    <form id="signupForm" onsubmit="handleCompanySignup(event)" class="hidden space-y-4">
-      <div>
-        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Company / Organization Name</label>
-        <input id="companyName" type="text" required placeholder="e.g. Apex Pharma Distributors"
-          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Admin Full Name</label>
-        <input id="adminName" type="text" required placeholder="Your Name"
-          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Admin Email</label>
-        <input id="signupEmail" type="email" required placeholder="admin@company.com"
-          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Create Password</label>
-        <input id="signupPassword" type="password" required minlength="6" placeholder="Min 6 characters"
-          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
-      </div>
-      <button type="submit" id="signupBtn"
-        class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm transition">
-        Create SaaS Workspace
-      </button>
-    </form>
+      <!-- Login Form -->
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="field">
+          <label>Work Email</label>
+          <input id="loginEmail" type="email" required placeholder="crm@tamzgroup.in" />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input id="loginPassword" type="password" required placeholder="••••••••" />
+        </div>
+        <button type="submit" id="loginBtn" class="btn-primary">Sign In to Workspace</button>
+        <div class="link-wrap">
+          <button type="button" onclick="handleForgotPassword()" class="btn-link">
+            First time / Forgot password? Send setup link
+          </button>
+        </div>
+      </form>
 
-    <!-- Set Password Form (Shown automatically from Invite / Recovery links) -->
-    <form id="setPasswordForm" onsubmit="handleSetPassword(event)" class="hidden space-y-4">
-      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">
-        Welcome! Set your password below to activate your account.
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">New Password</label>
-        <input id="newPassword" type="password" required minlength="6" placeholder="Enter strong password"
-          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
-      </div>
-      <button type="submit" id="setPassBtn"
-        class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm transition">
-        Save Password & Enter CRM
-      </button>
-    </form>
+      <!-- New SaaS Company Form -->
+      <form id="signupForm" onsubmit="handleCompanySignup(event)" class="hidden">
+        <div class="field">
+          <label>Company / Organization Name</label>
+          <input id="companyName" type="text" required placeholder="e.g. Apex Pharma Distributors" />
+        </div>
+        <div class="field">
+          <label>Admin Full Name</label>
+          <input id="adminName" type="text" required placeholder="Your Name" />
+        </div>
+        <div class="field">
+          <label>Admin Email</label>
+          <input id="signupEmail" type="email" required placeholder="admin@company.com" />
+        </div>
+        <div class="field">
+          <label>Create Password</label>
+          <input id="signupPassword" type="password" required minlength="6" placeholder="Min 6 characters" />
+        </div>
+        <button type="submit" id="signupBtn" class="btn-primary">Create SaaS Workspace</button>
+      </form>
+
+      <!-- Set Password Form -->
+      <form id="setPasswordForm" onsubmit="handleSetPassword(event)" class="hidden">
+        <div class="alert">
+          Welcome! Set your password below to activate your account.
+        </div>
+        <div class="field">
+          <label>New Password</label>
+          <input id="newPassword" type="password" required minlength="6" placeholder="Enter strong password" />
+        </div>
+        <button type="submit" id="setPassBtn" class="btn-primary">Save Password & Enter CRM</button>
+      </form>
+    </div>
   </div>
 
   <script>
     const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const SITE_URL = 'https://' + 'crm.tamzgroup.in';
+    let sb = null;
 
-    function showAlert(msg, isError = false) {
+    function showAlert(msg, isError) {
       const box = document.getElementById('alertBox');
       box.textContent = msg;
-      box.className = `mb-4 p-3 rounded-lg text-sm ${
-        isError
-          ? 'bg-red-500/10 border border-red-500/30 text-red-300'
-          : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'
-      }`;
-      box.classList.remove('hidden');
+      box.className = isError ? 'alert error' : 'alert';
     }
 
     function switchMode(mode) {
@@ -123,28 +236,37 @@
       const isLogin = mode === 'login';
       document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
       document.getElementById('signupForm').classList.toggle('hidden', isLogin);
-      document.getElementById('tabLogin').className = isLogin
-        ? 'py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white transition'
-        : 'py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-white transition';
-      document.getElementById('tabSignup').className = !isLogin
-        ? 'py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white transition'
-        : 'py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-white transition';
+      document.getElementById('tabLogin').classList.toggle('active', isLogin);
+      document.getElementById('tabSignup').classList.toggle('active', !isLogin);
     }
 
-    // Detect invite or password recovery tokens in URL
-    sb.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY' || (window.location.hash && window.location.hash.includes('type=invite'))) {
-        document.getElementById('authTabs').classList.add('hidden');
-        document.getElementById('loginForm').classList.add('hidden');
-        document.getElementById('signupForm').classList.add('hidden');
-        document.getElementById('setPasswordForm').classList.remove('hidden');
-      } else if (event === 'SIGNED_IN' && session && !window.location.hash.includes('type=invite')) {
-        window.location.href = 'dashboard.html';
-      }
-    });
+    function initSupabase() {
+      if (!window.supabase) return;
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+      sb.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY' || (window.location.hash && window.location.hash.includes('type=invite'))) {
+          document.getElementById('authTabs').classList.add('hidden');
+          document.getElementById('loginForm').classList.add('hidden');
+          document.getElementById('signupForm').classList.add('hidden');
+          document.getElementById('setPasswordForm').classList.remove('hidden');
+        } else if (event === 'SIGNED_IN' && session && !window.location.hash.includes('type=invite')) {
+          window.location.href = 'dashboard.html';
+        }
+      });
+    }
+
+    (function loadSdk() {
+      const s = document.createElement('script');
+      s.src = 'https://' + 'cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
+      s.onload = initSupabase;
+      s.onerror = () => showAlert('Network error loading authentication service. Please refresh.', true);
+      document.head.appendChild(s);
+    })();
 
     async function handleLogin(e) {
       e.preventDefault();
+      if (!sb) { showAlert('Still loading connection, try again in 2 seconds.', true); return; }
       const btn = document.getElementById('loginBtn');
       btn.disabled = true;
       btn.textContent = 'Signing in...';
@@ -163,20 +285,20 @@
     }
 
     async function handleForgotPassword() {
+      if (!sb) { showAlert('Still loading connection, try again in 2 seconds.', true); return; }
       const email = document.getElementById('loginEmail').value.trim();
       if (!email) {
         showAlert('Enter your email in the Work Email box first, then click this link.', true);
         return;
       }
-      const { error } = await sb.auth.resetPasswordForEmail(email, {
-        redirectTo: 'https://' + 'crm.tamzgroup.in'
-      });
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
       if (error) showAlert(error.message, true);
       else showAlert('Password setup link sent! Check your inbox for ' + email);
     }
 
     async function handleSetPassword(e) {
       e.preventDefault();
+      if (!sb) return;
       const btn = document.getElementById('setPassBtn');
       btn.disabled = true;
       btn.textContent = 'Saving...';
@@ -195,6 +317,7 @@
 
     async function handleCompanySignup(e) {
       e.preventDefault();
+      if (!sb) return;
       const btn = document.getElementById('signupBtn');
       btn.disabled = true;
       btn.textContent = 'Creating Workspace...';
@@ -204,12 +327,10 @@
       const email = document.getElementById('signupEmail').value.trim();
       const password = document.getElementById('signupPassword').value;
 
-      const { data, error } = await sb.auth.signUp({
+      const { error } = await sb.auth.signUp({
         email,
         password,
-        options: {
-          data: { company_name: companyName, full_name: fullName }
-        }
+        options: { data: { company_name: companyName, full_name: fullName } }
       });
 
       if (error) {
