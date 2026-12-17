@@ -16,111 +16,89 @@ async function saveBeatPlan(e) {
   const area = document.getElementById('bpArea').value.trim();
   const calls = parseInt(document.getElementById('bpCalls').value) || 10;
 
-  const clientSelect = document.getElementById('bpClients');
-  const selectedClientIds = clientSelect
-    ? Array.from(clientSelect.selectedOptions).map(opt => opt.value)
-    : [];
-
   const { error } = await sb.from('beat_plans').upsert({
-    company_id: currentProfile.company_id,
-    assigned_by: currentProfile.id,
-    rep_id: repId,
-    day_of_week: day,
-    beat_area: area,
-    target_calls: calls,
-    client_ids: selectedClientIds
+    company_id: currentProfile.company_id, assigned_by: currentProfile.id,
+    rep_id: repId, day_of_week: day, beat_area: area, target_calls: calls
   }, { onConflict: 'rep_id,day_of_week' });
 
   if (error) notify(error.message, true);
-  else {
-    notify('Weekly Beat Plan & Clients saved for ' + day + '!');
-    e.target.reset();
-    loadBeatPlans();
-  }
+  else { notify('Weekly Beat Plan assigned for ' + day + '!'); e.target.reset(); loadBeatPlans(); }
 }
 
 async function loadBeatPlans() {
   const myRank = ROLE_META[currentProfile.role]?.rank || 0;
   const juniors = visibleProfiles.filter(p => p.id !== currentProfile.id && (ROLE_META[p.role]?.rank || 0) < myRank && ['sales_rep', 'senior_sales'].includes(p.role));
-
   const bpSel = document.getElementById('bpRep');
-  if (bpSel) {
-    bpSel.innerHTML = juniors.map(j => '<option value="' + j.id + '">' + j.full_name + '</option>').join('');
-  }
-
-  const bpClientsSel = document.getElementById('bpClients');
-  if (bpClientsSel) {
-    bpClientsSel.innerHTML = allParties.map(p => '<option value="' + p.id + '">' + p.shop_name + ' (' + (p.address || p.business_type) + ')</option>').join('');
-  }
+  if (bpSel) bpSel.innerHTML = juniors.map(j => '<option value="' + j.id + '">' + j.full_name + '</option>').join('');
 
   const { data: beats } = await sb.from('beat_plans').select('*').order('day_of_week');
   const list = beats || [];
-  const partyMap = Object.fromEntries(allParties.map(p => [p.id, p]));
-  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
 
-  // Today's Beat Highlight & Interactive Client Checklist on Tab 1
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const todayName = days[new Date().getDay()];
   const myTodayBeat = list.find(b => b.rep_id === currentProfile.id && b.day_of_week === todayName);
   const todayBeatBox = document.getElementById('todayBeatHighlight');
-  const beatClientsList = document.getElementById('todayBeatClientsList');
-
   if (todayBeatBox) {
-    if (myTodayBeat) {
-      const cIds = myTodayBeat.client_ids || [];
-      todayBeatBox.textContent = 'Today (' + todayName + ') Beat: ' + myTodayBeat.beat_area + ' • Target: ' + myTodayBeat.target_calls + ' calls (' + cIds.length + ' scheduled shops)';
-      if (beatClientsList) {
-        if (cIds.length > 0) {
-          beatClientsList.classList.remove('hidden');
-          beatClientsList.innerHTML = '<strong>Scheduled Shops Today:</strong> ' + cIds.map(cid => {
-            const shop = partyMap[cid];
-            if (!shop) return '';
-            const safeName = shop.shop_name.replace(/'/g, '');
-            return '<button type="button" class="btn-sm btn-warn" style="margin:4px 4px 0 0;" onclick="checkInClientVisit(\'' + cid + '\',\'' + safeName + '\')">📍 ' + shop.shop_name + '</button>';
-          }).join('');
-        } else {
-          beatClientsList.classList.add('hidden');
-        }
-      }
-    } else {
-      todayBeatBox.textContent = 'Today (' + todayName + '): Open Market / General Beat';
-      if (beatClientsList) beatClientsList.classList.add('hidden');
-    }
+    todayBeatBox.textContent = myTodayBeat
+      ? 'Today (' + todayName + ') Assigned Beat: ' + myTodayBeat.beat_area + ' (Target: ' + myTodayBeat.target_calls + ' calls)'
+      : 'Today (' + todayName + '): Open Market / General Beat';
   }
 
+  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
   const tbody = document.getElementById('beatPlansTable');
   if (tbody) {
-    tbody.innerHTML = list.map(b => {
-      const shopNames = (b.client_ids || []).map(cid => partyMap[cid]?.shop_name).filter(Boolean).join(', ');
-      return '<tr><td><strong>' + (nameMap[b.rep_id] || 'Rep') + '</strong></td><td>' + b.day_of_week + '</td>' +
-        '<td>' + b.beat_area + (shopNames ? '<br><small style="color:#047857">Shops: ' + shopNames + '</small>' : '') + '</td>' +
-        '<td>' + b.target_calls + ' calls</td></tr>';
-    }).join('') || '<tr><td colspan="4">No weekly beat plans assigned yet.</td></tr>';
+    tbody.innerHTML = list.map(b =>
+      '<tr><td><strong>' + (nameMap[b.rep_id] || 'Rep') + '</strong></td><td>' + b.day_of_week + '</td><td>' + b.beat_area + '</td><td>' + b.target_calls + ' calls</td></tr>'
+    ).join('') || '<tr><td colspan="4">No weekly beat plans assigned yet.</td></tr>';
   }
 }
 
-function printFullGstInvoice(orderObj, partyObj) {
-  const amt = Number(orderObj.total_amount || 0);
-  const gstPct = 12;
-  const taxable = (amt / (1 + gstPct / 100)).toFixed(2);
-  const halfTax = ((amt - Number(taxable)) / 2).toFixed(2);
+async function printFullGstInvoice(orderObj, partyObj) {
+  const { data: items } = await sb.from('order_items').select('*').eq('order_id', orderObj.id);
+  const prodMap = Object.fromEntries(allProducts.map(p => [p.id, p]));
+
+  const grandTotal = Number(orderObj.total_amount || 0);
+  const gstTotal = Number(orderObj.gst_amount || (grandTotal - grandTotal / 1.12));
+  const taxableTotal = Number(orderObj.taxable_amount || (grandTotal - gstTotal));
+  const isInterState = orderObj.supply_type === 'inter_state';
+
+  const taxColumnsHeader = isInterState
+    ? '<th>IGST</th>'
+    : '<th>CGST</th><th>SGST</th>';
+
+  const itemRowsHtml = (items && items.length > 0)
+    ? items.map((it, idx) => {
+        const pr = prodMap[it.product_id] || { name: 'Product', hsn_code: '3004', gst_pct: 12 };
+        const lineNet = Number(it.line_total || 0);
+        const gPct = Number(pr.gst_pct || 12);
+        const lineTaxable = pr.tax_mode === 'inclusive' ? (lineNet / (1 + gPct / 100)) : (Number(it.rate) * Number(it.qty));
+        const lineGst = lineNet - lineTaxable;
+        const taxCells = isInterState
+          ? '<td>₹' + lineGst.toFixed(2) + ' (' + gPct + '%)</td>'
+          : '<td>₹' + (lineGst / 2).toFixed(2) + '</td><td>₹' + (lineGst / 2).toFixed(2) + '</td>';
+
+        return '<tr><td>' + (idx + 1) + '</td><td>' + pr.name + '</td><td>' + (pr.hsn_code || '3004') + '</td><td>' + it.qty + '</td><td>₹' + Number(it.rate).toFixed(2) + '</td><td>₹' + lineTaxable.toFixed(2) + '</td>' + taxCells + '<td><strong>₹' + lineNet.toFixed(2) + '</strong></td></tr>';
+      }).join('')
+    : '<tr><td>1</td><td>Pharmaceutical / Healthcare Supply</td><td>3004</td><td>1</td><td>₹' + taxableTotal.toFixed(2) + '</td><td>₹' + taxableTotal.toFixed(2) + '</td>' + (isInterState ? '<td>₹' + gstTotal.toFixed(2) + '</td>' : '<td>₹' + (gstTotal / 2).toFixed(2) + '</td><td>₹' + (gstTotal / 2).toFixed(2) + '</td>') + '<td><strong>₹' + grandTotal.toFixed(2) + '</strong></td></tr>';
+
   const dStr = new Date(orderObj.created_at).toLocaleDateString('en-IN');
   const dueStr = orderObj.due_date ? new Date(orderObj.due_date).toLocaleDateString('en-IN') : 'Against Delivery';
 
-  const w = window.open('', '_blank', 'width=850,height=720');
+  const w = window.open('', '_blank', 'width=900,height=740');
   w.document.write(
     '<html><head><title>Medistore GST Invoice ' + (orderObj.bill_no || orderObj.order_no) + '</title>' +
-    '<style>body{font-family:system-ui,sans-serif;padding:28px;color:#0f172a;} .box{border:2px solid #064e3b;padding:24px;border-radius:10px;} ' +
+    '<style>body{font-family:system-ui,sans-serif;padding:26px;color:#0f172a;} .box{border:2px solid #064e3b;padding:22px;border-radius:10px;} ' +
     'h1{color:#064e3b;margin:0;font-size:22px;} .flex{display:flex;justify-content:space-between;gap:16px;} ' +
-    'table{width:100%;border-collapse:collapse;margin-top:18px;font-size:13px;} th,td{border:1px solid #94a3b8;padding:9px;text-align:left;} th{background:#ecfdf5;}</style></head><body>' +
+    'table{width:100%;border-collapse:collapse;margin-top:16px;font-size:12.5px;} th,td{border:1px solid #94a3b8;padding:8px;text-align:left;} th{background:#ecfdf5;}</style></head><body>' +
     '<div class="box"><div class="flex"><div><h1>MEDISTORE — TAMZ GROUP</h1><p style="margin:3px 0;">Pharma, Wellness & FMCG Distribution<br>Siliguri, West Bengal</p></div>' +
-    '<div style="text-align:right;"><strong>TAX INVOICE / BILL</strong><br>Bill No: <strong>' + (orderObj.bill_no || 'PROFORMA') + '</strong><br>Order Ref: ' + orderObj.order_no + '<br>Date: ' + dStr + '</div></div><hr/>' +
+    '<div style="text-align:right;"><strong>GST TAX INVOICE</strong><br>Bill No: <strong>' + (orderObj.bill_no || 'PROFORMA') + '</strong><br>Order Ref: ' + orderObj.order_no + '<br>Date: ' + dStr + '</div></div><hr/>' +
     '<div class="flex"><div><strong>Billed To:</strong><br>' + (partyObj.shop_name || 'Client') + '<br>' + (partyObj.address || '') + '<br>Phone: ' + (partyObj.phone || '') + '<br>GSTIN: <strong>' + (partyObj.gst_no || 'URP') + '</strong></div>' +
-    '<div style="text-align:right;"><strong>Credit & Payment Terms:</strong><br>Credit Period: ' + (orderObj.credit_days || 0) + ' Days<br>Due Date: <strong>' + dueStr + '</strong><br>Payment Status: <strong>' + (orderObj.payment_status || 'UNPAID').toUpperCase() + '</strong></div></div>' +
-    '<table><thead><tr><th>Description</th><th>HSN</th><th>Taxable Value</th><th>CGST (6%)</th><th>SGST (6%)</th><th>Grand Total</th></tr></thead>' +
-    '<tbody><tr><td>Pharmaceutical / Healthcare Goods (' + orderObj.order_no + ')</td><td>3004</td><td>₹' + taxable + '</td><td>₹' + halfTax + '</td><td>₹' + halfTax + '</td><td><strong>₹' + amt.toFixed(2) + '</strong></td></tr></tbody></table>' +
-    '<p style="margin-top:26px;font-size:12px;color:#475569;">Subject to Siliguri Jurisdiction. This is a computer-generated Medistore GST Invoice.</p>' +
-    '<p style="text-align:right;margin-top:30px;"><strong>Authorized Signatory — Medistore (Tamz Group)</strong></p></div>' +
+    '<div style="text-align:right;"><strong>Credit & Tax Terms:</strong><br>Supply: ' + (isInterState ? 'Inter-State (IGST)' : 'Intra-State (CGST+SGST)') + '<br>Credit: ' + (orderObj.credit_days || 0) + ' Days (Due: ' + dueStr + ')<br>Status: <strong>' + (orderObj.payment_status || 'UNPAID').toUpperCase() + '</strong></div></div>' +
+    '<table><thead><tr><th>#</th><th>Product Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Taxable</th>' + taxColumnsHeader + '<th>Net Total</th></tr></thead>' +
+    '<tbody>' + itemRowsHtml + '</tbody>' +
+    '<tfoot><tr><th colspan="' + (isInterState ? 6 : 7) + '" style="text-align:right;">Grand Total (Incl. GST)</th><th colspan="2">₹' + grandTotal.toFixed(2) + '</th></tr></tfoot></table>' +
+    '<p style="margin-top:24px;font-size:11.5px;color:#475569;">Subject to Siliguri Jurisdiction. Computer-generated Medistore GST Invoice.</p>' +
+    '<p style="text-align:right;margin-top:28px;"><strong>Authorized Signatory — Medistore (Tamz Group)</strong></p></div>' +
     '<script>window.print();<\/script></body></html>'
   );
   w.document.close();
@@ -132,9 +110,8 @@ function sendWhatsAppBillReminder(phone, shopName, billNo, orderNo, amount, dueD
   const waPhone = digits.length === 10 ? '91' + digits : digits;
   const dueText = dueDate ? new Date(dueDate).toLocaleDateString('en-IN') : 'Upon Delivery';
   const msg =
-    'Hello ' + shopName + ',\nGreetings from *Medistore (Tamz Group)*.\n\n*Bill Update & Payment Reminder:*\n' +
-    '• Bill / Order No: *' + (billNo || orderNo) + '*\n• Invoice Amount: *₹' + amount + '*\n' +
-    '• Credit Due Date: *' + dueText + '*\n• Current Status: *' + (payStatus || 'unpaid').toUpperCase() + '*\n\nThank you for your business!';
+    'Hello ' + shopName + ',\nGreetings from *Medistore (Tamz Group)*.\n\n' +
+    '*Bill & Payment Update:*\n• Bill/Order: *' + (billNo || orderNo) + '*\n• Net Amount (Incl. GST): *₹' + amount + '*\n• Due Date: *' + dueText + '*\n• Status: *' + (payStatus || 'unpaid').toUpperCase() + '*\n\nThank you!';
   window.open('https://' + 'wa.me/' + waPhone + '?text=' + encodeURIComponent(msg), '_blank');
 }
 
@@ -144,9 +121,5 @@ async function updateManualPaymentStatus(orderId, newPayStatus) {
     manual_payment_note: 'Marked ' + newPayStatus.toUpperCase() + ' manually on ' + new Date().toLocaleDateString('en-IN')
   }).eq('id', orderId);
   if (error) notify(error.message, true);
-  else {
-    notify('Manual payment status updated to ' + newPayStatus.toUpperCase() + '!');
-    if (typeof loadOperationsDesk === 'function') loadOperationsDesk();
-    if (typeof loadOrders === 'function') loadOrders();
-  }
+  else { notify('Payment status updated to ' + newPayStatus.toUpperCase() + '!'); if (typeof loadOperationsDesk === 'function') loadOperationsDesk(); }
 }
