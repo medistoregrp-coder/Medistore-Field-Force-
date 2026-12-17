@@ -1,4 +1,4 @@
-const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
 let gpsAutoTimer = null, pendingFieldSelfie = null, customDivisions = ['Bitly', 'Himalayan Heat', 'Cool It', 'Taras'];
@@ -28,7 +28,6 @@ function notify(msg, isError) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// Universal Live Filter for Any Table in Any Tab
 function filterHtmlTable(tbodyId, query) {
   const tbody = document.getElementById(tbodyId);
   if (!tbody) return;
@@ -170,7 +169,7 @@ async function boot() {
 
 (function loadSdk() {
   const s = document.createElement('script');
-  s.src = 'https://jsdelivr.net';
+  s.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
   s.onload = boot;
   document.head.appendChild(s);
 })();
