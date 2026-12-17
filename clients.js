@@ -31,7 +31,8 @@ async function saveParty(e) {
     payment_terms: document.getElementById('kPayment').value.trim() || null,
     transport_name: document.getElementById('kTransport').value.trim() || null,
     bank_details: document.getElementById('kBank').value.trim() || null,
-    is_active: true
+    is_active: true,
+    last_visit_outcome: 'Not Visited'
   };
 
   const { error } = await sb.from('parties').insert(payload);
@@ -40,7 +41,7 @@ async function saveParty(e) {
     if (activeShift && geo.lat) {
       await sb.from('route_breadcrumbs').insert({
         company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
-        lat: geo.lat, lng: geo.lng, label: 'Visited/Added: ' + payload.shop_name
+        lat: geo.lat, lng: geo.lng, label: 'Added Client: ' + payload.shop_name
       });
       await loadMyLiveRoadmap();
     }
@@ -57,46 +58,147 @@ async function loadParties() {
   allParties = data || [];
 
   const dists = visibleProfiles.filter(u => ['stockist', 'channel_partner'].includes(u.role));
-  document.getElementById('pDistributor').innerHTML = '<option value="">-- Select Assigned Distributor --</option>' +
-    dists.map(d => '<option value="' + d.id + '">' + d.full_name + '</option>').join('');
+  const distSel = document.getElementById('pDistributor');
+  if (distSel) {
+    distSel.innerHTML = '<option value="">-- Select Assigned Partner --</option>' +
+      dists.map(d => '<option value="' + d.id + '">' + d.full_name + '</option>').join('');
+  }
 
   const activeParties = allParties.filter(p => p.is_active !== false);
-  document.getElementById('oParty').innerHTML = activeParties.length === 0
-    ? '<option value="">-- Add an Active Client First --</option>'
-    : activeParties.map(p => '<option value="' + p.id + '">' + p.shop_name + ' (' + p.business_type.toUpperCase() + ')</option>').join('');
+  const oPartySel = document.getElementById('oParty');
+  if (oPartySel) {
+    oPartySel.innerHTML = activeParties.length === 0
+      ? '<option value="">-- Add an Active Client First --</option>'
+      : activeParties.map(p => '<option value="' + p.id + '">' + p.shop_name + ' (' + p.business_type.toUpperCase() + ')</option>').join('');
+  }
+
+  if (['super_admin', 'vp', 'local_admin'].includes(currentProfile.role)) {
+    const expBtn = document.getElementById('btnAdminExportClients');
+    if (expBtn) expBtn.classList.remove('hidden');
+  }
 
   updateOrderRate();
+  renderDailyBeatVisitChecklist();
   renderFilteredParties();
 }
 
+// Default Daily Beat Visit Checklist (Auto-loads active clients for quick Visit Outcome tagging)
+function renderDailyBeatVisitChecklist() {
+  const tbody = document.getElementById('dailyBeatChecklistTable');
+  if (!tbody) return;
+  const r = currentProfile.role;
+  const isSalesOrAdmin = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r);
+  if (!isSalesOrAdmin) return;
+
+  const activeList = allParties.filter(p => p.is_active !== false);
+  if (activeList.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4">No active clients in your beat yet. Add clients below to start tracking visits.</td></tr>';
+    return;
+  }
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  tbody.innerHTML = activeList.map(p => {
+    const visitedToday = p.last_visited_at && p.last_visited_at.startsWith(todayStr);
+    const badgeColor = p.last_visit_outcome === 'Repeat Order' || p.last_visit_outcome === 'Good' ? 'online'
+      : (p.last_visit_outcome === 'Bad' ? 'disabled' : 'wholesale');
+
+    return '<tr>' +
+      '<td><strong>' + p.shop_name + '</strong> <span class="badge retail">' + p.business_type.replace('_', ' ') + '</span><br><small>' + (p.address || '') + '</small></td>' +
+      '<td><span class="badge ' + badgeColor + '">' + (p.last_visit_outcome || 'Not Visited') + '</span>' + (visitedToday ? ' <small style="color:#059669;font-weight:700;">(Today ✓)</small>' : '') + '</td>' +
+      '<td>' +
+        '<select id="visitOutcome_' + p.id + '" style="padding:5px 8px;font-size:12px;width:145px;">' +
+          '<option value="Good">🟢 Good Visit</option>' +
+          '<option value="Repeat Order">🔁 Repeat Order</option>' +
+          '<option value="No Order">⚪ No Order</option>' +
+          '<option value="Bad">🔴 Bad / Complaint</option>' +
+          '<option value="Follow-Up">📅 Follow-Up</option>' +
+        '</select>' +
+      '</td>' +
+      '<td><button class="btn-sm btn-view" onclick="logClientBeatVisit(\'' + p.id + '\')">📍 Log Visit + GPS</button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+async function logClientBeatVisit(partyId) {
+  const p = allParties.find(x => x.id === partyId);
+  if (!p) return;
+  const outcome = document.getElementById('visitOutcome_' + partyId)?.value || 'Good';
+  const geo = await getGeoLocation();
+
+  const { error } = await sb.from('client_visits').insert({
+    company_id: currentProfile.company_id,
+    party_id: p.id,
+    visited_by: currentProfile.id,
+    outcome: outcome,
+    lat: geo.lat,
+    lng: geo.lng
+  });
+
+  if (error) { notify(error.message, true); return; }
+
+  await sb.from('parties').update({
+    last_visit_outcome: outcome,
+    last_visited_at: new Date().toISOString(),
+    visit_count: (p.visit_count || 0) + 1
+  }).eq('id', p.id);
+
+  if (activeShift && geo.lat && geo.lng) {
+    await sb.from('route_breadcrumbs').insert({
+      company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
+      lat: geo.lat, lng: geo.lng, label: 'Beat Visit: ' + p.shop_name + ' [' + outcome + ']'
+    });
+    await loadMyLiveRoadmap();
+  }
+
+  notify('Logged "' + outcome + '" visit at ' + p.shop_name + ' with GPS!');
+  await loadParties();
+}
+
 function renderFilteredParties() {
+  const r = currentProfile.role;
   const filterVal = document.getElementById('clientFilterType')?.value || 'all';
+  const outcomeVal = document.getElementById('clientOutcomeFilter')?.value || 'all';
   const searchVal = (document.getElementById('clientSearchInput')?.value || '').toLowerCase().trim();
-  const isSuperOrMgr = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager'].includes(currentProfile.role);
+  const isSuperOrMgr = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager'].includes(r);
 
   const filtered = allParties.filter(p => {
     const matchCat = filterVal === 'all' || p.business_type === filterVal;
+    const matchOut = outcomeVal === 'all' || (p.last_visit_outcome || 'Not Visited') === outcomeVal;
     const matchText = !searchVal ||
       (p.shop_name || '').toLowerCase().includes(searchVal) ||
       (p.owner_name || '').toLowerCase().includes(searchVal) ||
       (p.phone || '').includes(searchVal) ||
       (p.address || '').toLowerCase().includes(searchVal);
-    return matchCat && matchText;
+    return matchCat && matchOut && matchText;
   });
 
   const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
   const tbody = document.getElementById('partiesTable');
-  if (filtered.length === 0) { tbody.innerHTML = '<tr><td colspan="6">No clients match your search/filter.</td></tr>'; return; }
+  if (filtered.length === 0) { tbody.innerHTML = '<tr><td colspan="6">No clients match your filter.</td></tr>'; return; }
+
+  // HR Masked View: Category, Territory & Visit Outcome ONLY (Zero Name/Phone/GST/Address leakage)
+  if (r === 'hr') {
+    tbody.innerHTML = filtered.map((p, i) =>
+      '<tr><td><strong>Outlet #' + (i + 1) + '</strong> <span class="badge retail">' + p.business_type.replace('_', ' ') + '</span></td>' +
+      '<td><small>Protected (HR Restricted)</small></td>' +
+      '<td><small>' + (p.address ? p.address.split(',').pop().trim() : 'Territory Area') + '</small></td>' +
+      '<td><small>Protected</small></td>' +
+      '<td><small>' + (nameMap[p.assigned_rep_id] || 'Field Rep') + '</small></td>' +
+      '<td><span class="badge wholesale">' + (p.last_visit_outcome || 'Not Visited') + '</span></td></tr>'
+    ).join('');
+    return;
+  }
 
   tbody.innerHTML = filtered.map(p => {
     const isAct = p.is_active !== false;
     const statusBadge = isAct ? '<span class="badge online">Active</span>' : '<span class="badge disabled">Deactivated</span>';
+    const visitBadge = '<span class="badge wholesale">' + (p.last_visit_outcome || 'Not Visited') + '</span>';
     const toggleBtn = isSuperOrMgr
       ? '<button class="btn-sm btn-warn" onclick="togglePartyActive(\'' + p.id + '\',' + (!isAct) + ')">' + (isAct ? 'Deactivate' : 'Activate') + '</button>'
       : '';
 
     return '<tr style="' + (isAct ? '' : 'opacity:0.65;') + '">' +
-      '<td><strong>' + p.shop_name + '</strong><br><span class="badge retail">' + p.business_type + '</span> ' + statusBadge + '</td>' +
+      '<td><strong>' + p.shop_name + '</strong><br><span class="badge retail">' + p.business_type.replace('_', ' ') + '</span> ' + statusBadge + ' ' + visitBadge + '</td>' +
       '<td>' + p.owner_name + '<br><small>' + p.phone + '</small></td>' +
       '<td><small>' + (p.address || '—') + '</small></td>' +
       '<td><small>GST: ' + (p.gst_no || '—') + '</small><br><small>FSSAI: ' + (p.fssai_no || '—') + '</small></td>' +
@@ -110,6 +212,17 @@ async function togglePartyActive(partyId, nextActiveState) {
   const { error } = await sb.from('parties').update({ is_active: nextActiveState }).eq('id', partyId);
   if (error) notify(error.message, true);
   else { notify(nextActiveState ? 'Client activated!' : 'Client deactivated!'); await loadParties(); }
+}
+
+function exportClientsCsvAdminOnly() {
+  if (!['super_admin', 'vp', 'local_admin'].includes(currentProfile.role)) return;
+  const rows = [['Category', 'Shop Name', 'Owner', 'Phone', 'Address', 'GST', 'FSSAI', 'Last Visit Outcome', 'Status']];
+  allParties.forEach(p => rows.push([p.business_type, p.shop_name, p.owner_name, p.phone, p.address, p.gst_no || '', p.fssai_no || '', p.last_visit_outcome || 'Not Visited', p.is_active !== false ? 'Active' : 'Deactivated']));
+  const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  a.download = 'Medistore_Clients_' + new Date().toISOString().split('T')[0] + '.csv';
+  a.click();
 }
 
 async function openPartyModal(partyId) {
@@ -132,24 +245,14 @@ async function openPartyModal(partyId) {
   let html =
     '<div class="meta-item"><small>Owner / Key Person</small><span>' + p.owner_name + '</span></div>' +
     '<div class="meta-item"><small>Mobile</small><span>' + p.phone + '</span></div>' +
+    '<div class="meta-item"><small>Latest Beat Visit Status</small><span>' + (p.last_visit_outcome || 'Not Visited') + ' (' + (p.visit_count || 0) + ' visits)</span></div>' +
     '<div class="meta-item"><small>Assigned Sales Rep</small><span>' + (nameMap[p.assigned_rep_id] || '—') + '</span></div>' +
     '<div class="meta-item"><small>Supplying Distributor</small><span>' + (nameMap[p.assigned_distributor_id] || 'Direct / Company') + '</span></div>' +
     '<div class="meta-item"><small>Total Business Volume</small><span>₹' + totalVol.toFixed(2) + ' (' + ordCount + ' orders)</span></div>' +
     '<div class="meta-item"><small>Unpaid / Credit Balance</small><span>₹' + unpaidVol.toFixed(2) + '</span></div>' +
-    '<div class="meta-item"><small>GST No.</small><span>' + (p.gst_no || '—') + '</span></div>' +
-    '<div class="meta-item"><small>FSSAI License</small><span>' + (p.fssai_no || '—') + '</span></div>' +
+    '<div class="meta-item"><small>GST / FSSAI</small><span>' + (p.gst_no || '—') + ' / ' + (p.fssai_no || '—') + '</span></div>' +
     '<div class="meta-item"><small>Geo-Location</small><span>' + mapLink + '</span></div>' +
-    '<div class="meta-item"><small>Status</small><span>' + (p.is_active !== false ? 'Active' : 'Deactivated') + '</span></div>';
-
-  if (p.business_type === 'wholesale' || p.business_type === 'distributor') {
-    html +=
-      '<div class="meta-item"><small>Existing Companies</small><span>' + (p.existing_companies || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Warehouse Size</small><span>' + (p.warehouse_size || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Annual Turnover</small><span>' + (p.annual_turnover || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Credit & Discount</small><span>₹' + (p.credit_limit || 0) + ' (' + (p.discount_pct || 0) + '%)</span></div>' +
-      '<div class="meta-item"><small>Payment & Transport</small><span>' + (p.payment_terms || '—') + ' / ' + (p.transport_name || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Bank Details</small><span>' + (p.bank_details || '—') + '</span></div>';
-  }
+    '<div class="meta-item"><small>Account Status</small><span>' + (p.is_active !== false ? 'Active' : 'Deactivated') + '</span></div>';
 
   document.getElementById('pmDetailsGrid').innerHTML = html;
 
