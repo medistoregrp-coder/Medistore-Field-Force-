@@ -101,7 +101,7 @@ function renderFilteredParties() {
       '<td><small>' + (p.address || '—') + '</small></td>' +
       '<td><small>GST: ' + (p.gst_no || '—') + '</small><br><small>FSSAI: ' + (p.fssai_no || '—') + '</small></td>' +
       '<td><small>' + (nameMap[p.assigned_rep_id] || 'Rep') + '</small></td>' +
-      '<td><button class="btn-sm btn-view" onclick="openPartyModal(\'' + p.id + '\')">Details</button>' + toggleBtn + '</td>' +
+      '<td><button class="btn-sm btn-view" onclick="openPartyModal(\'' + p.id + '\')">360° Details</button>' + toggleBtn + '</td>' +
       '</tr>';
   }).join('');
 }
@@ -109,17 +109,20 @@ function renderFilteredParties() {
 async function togglePartyActive(partyId, nextActiveState) {
   const { error } = await sb.from('parties').update({ is_active: nextActiveState }).eq('id', partyId);
   if (error) notify(error.message, true);
-  else {
-    notify(nextActiveState ? 'Client activated!' : 'Client deactivated!');
-    await loadParties();
-  }
+  else { notify(nextActiveState ? 'Client activated!' : 'Client deactivated!'); await loadParties(); }
 }
 
-function openPartyModal(partyId) {
+async function openPartyModal(partyId) {
   const p = allParties.find(x => x.id === partyId);
   if (!p) return;
   selectedPartyForModal = p;
 
+  const { data: partyOrders } = await sb.from('orders').select('total_amount, payment_status').eq('party_id', p.id);
+  const ordCount = (partyOrders || []).length;
+  const totalVol = (partyOrders || []).reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  const unpaidVol = (partyOrders || []).filter(o => o.payment_status !== 'paid').reduce((s, o) => s + Number(o.total_amount || 0), 0);
+
+  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
   document.getElementById('pmTitle').textContent = p.shop_name;
   document.getElementById('pmSub').textContent = p.business_type.toUpperCase() + ' • ' + (p.address || '');
 
@@ -129,6 +132,10 @@ function openPartyModal(partyId) {
   let html =
     '<div class="meta-item"><small>Owner / Key Person</small><span>' + p.owner_name + '</span></div>' +
     '<div class="meta-item"><small>Mobile</small><span>' + p.phone + '</span></div>' +
+    '<div class="meta-item"><small>Assigned Sales Rep</small><span>' + (nameMap[p.assigned_rep_id] || '—') + '</span></div>' +
+    '<div class="meta-item"><small>Supplying Distributor</small><span>' + (nameMap[p.assigned_distributor_id] || 'Direct / Company') + '</span></div>' +
+    '<div class="meta-item"><small>Total Business Volume</small><span>₹' + totalVol.toFixed(2) + ' (' + ordCount + ' orders)</span></div>' +
+    '<div class="meta-item"><small>Unpaid / Credit Balance</small><span>₹' + unpaidVol.toFixed(2) + '</span></div>' +
     '<div class="meta-item"><small>GST No.</small><span>' + (p.gst_no || '—') + '</span></div>' +
     '<div class="meta-item"><small>FSSAI License</small><span>' + (p.fssai_no || '—') + '</span></div>' +
     '<div class="meta-item"><small>Geo-Location</small><span>' + mapLink + '</span></div>' +
