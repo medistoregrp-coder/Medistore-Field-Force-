@@ -17,7 +17,7 @@ document.getElementById('appRoot').innerHTML = `
   </div>
 
   <div class="nav">
-    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Beat & Clients</button>
+    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Live Map & Clients</button>
     <button id="navProducts" class="nav-btn" onclick="showTab('products')">2. Catalog & Schemes</button>
     <button id="navMfg" class="nav-btn hidden" onclick="showTab('mfg')">🏭 Manufacturing (VP/Super)</button>
     <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Team Attendance & Routes</button>
@@ -53,6 +53,22 @@ document.getElementById('appRoot').innerHTML = `
         </div>
       </div>
 
+      <div class="card" id="liveRoadmapCard">
+        <div class="card-header">
+          <h2 id="liveMapHeading">Real Interactive GPS Map — Team & Client Locations</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="mapStaffSelector" onchange="loadMyLiveRoadmap(this.value)" style="width:185px;padding:6px 10px;">
+              <option value="">My Live Route + Clients</option>
+            </select>
+            <button class="btn-refresh" onclick="plotAllClientsOnRealMap()">📍 Show All Clients on Map</button>
+            <a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Google Maps Directions ↗</a>
+            <button class="btn-refresh" onclick="loadMyLiveRoadmap()">↻ Refresh Map</button>
+          </div>
+        </div>
+        <div id="realInteractiveMap"></div>
+        <div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Loading live street map, GPS stops, and geo-tagged retailers...</div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <h2>Today's Beat Client Visit Checklist (Good / Repeat Order / No Order / Bad)</h2>
@@ -64,18 +80,6 @@ document.getElementById('appRoot').innerHTML = `
             <tbody id="dailyBeatChecklistTable"><tr><td colspan="4">Loading beat outlets...</td></tr></tbody>
           </table>
         </div>
-      </div>
-
-      <div class="card" id="liveRoadmapCard">
-        <div class="card-header">
-          <h2>Live GPS Map & Today's Route</h2>
-          <div style="display:flex;gap:8px;">
-            <a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Full Route Map ↗</a>
-            <button class="btn-refresh" onclick="loadMyLiveRoadmap()">↻ Refresh Map</button>
-          </div>
-        </div>
-        <iframe id="liveGpsIframe" loading="lazy"></iframe>
-        <div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Punch in to plot your live GPS route...</div>
       </div>
 
       <div class="card">
