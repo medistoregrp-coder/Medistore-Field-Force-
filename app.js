@@ -7,6 +7,8 @@ let allParties = [];
 let allProducts = [];
 let activeShift = null;
 let selectedPartyForModal = null;
+let pendingCatalogDataUrl = null;
+let pendingCatalogType = null;
 
 const ROLE_META = {
   super_admin: { label: 'Super Admin', rank: 100 },
@@ -34,7 +36,7 @@ function notify(msg, isError) {
 
 function showTab(tab) {
   document.getElementById('globalAlert').classList.add('hidden');
-  ['sales', 'products', 'attendance', 'team', 'ops', 'profile'].forEach(t => {
+  ['sales', 'products', 'attendance', 'ops', 'stock', 'hr', 'team', 'profile'].forEach(t => {
     const el = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
     if (el) el.classList.toggle('hidden', tab !== t);
     const nav = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
@@ -89,10 +91,11 @@ async function boot() {
     document.getElementById('partyFormCard').classList.add('hidden');
     document.getElementById('orderFormCard').querySelector('form').classList.add('hidden');
     document.getElementById('dutyBanner').classList.add('hidden');
+    document.getElementById('liveRoadmapCard').classList.add('hidden');
   }
 
-  if (['super_admin', 'vp', 'local_admin'].includes(profile.role)) {
-    document.getElementById('navProducts').classList.remove('hidden');
+  if (['super_admin', 'vp'].includes(profile.role)) {
+    document.getElementById('productEditorCard').classList.remove('hidden');
   }
   if (myRank >= 40) {
     document.getElementById('navAttendance').classList.remove('hidden');
@@ -117,8 +120,10 @@ async function boot() {
   }
 
   await Promise.all([checkTodayDuty(), loadProducts(), loadParties(), loadOrders()]);
+  if (isSalesOrAdmin) await loadMyLiveRoadmap();
   if (myRank >= 40) loadAttendanceAndRoutes();
   if (typeof initOperationsModule === 'function') await initOperationsModule();
+  if (typeof initHrAndStockModule === 'function') await initHrAndStockModule();
 }
 
 async function checkTodayDuty() {
@@ -129,7 +134,7 @@ async function checkTodayDuty() {
 
   if (activeShift) {
     const t = new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
-    statusEl.textContent = '● Duty Active since ' + t + ' (GPS Route Tracking Enabled)';
+    statusEl.textContent = '● Duty Active since ' + t + ' (Live GPS Roadmap Active)';
     document.getElementById('btnPunchIn').classList.add('hidden');
     document.getElementById('btnCheckpoint').classList.remove('hidden');
     document.getElementById('btnPunchOut').classList.remove('hidden');
@@ -139,6 +144,40 @@ async function checkTodayDuty() {
     document.getElementById('btnCheckpoint').classList.add('hidden');
     document.getElementById('btnPunchOut').classList.add('hidden');
   }
+}
+
+async function loadMyLiveRoadmap(targetUserId) {
+  const uid = targetUserId || currentProfile.id;
+  const today = new Date().toISOString().split('T')[0];
+  const { data: shifts } = await sb.from('attendance_shifts').select('id').eq('user_id', uid).eq('shift_date', today);
+  const box = document.getElementById('liveRoadmapTimeline');
+  const mapLink = document.getElementById('fullRouteMapLink');
+
+  if (!shifts || shifts.length === 0) {
+    box.innerHTML = 'No punch-in recorded today yet.';
+    mapLink.classList.add('hidden');
+    return;
+  }
+
+  const shiftIds = shifts.map(s => s.id);
+  const { data: points } = await sb.from('route_breadcrumbs').select('*').in('shift_id', shiftIds).order('recorded_at', { ascending: true });
+  if (!points || points.length === 0) {
+    box.innerHTML = 'Duty started — waiting for GPS checkpoints.';
+    return;
+  }
+
+  const coords = points.map(p => p.lat + ',' + p.lng);
+  mapLink.href = 'https://' + 'google.com' + coords.join('/');
+  mapLink.classList.remove('hidden');
+
+  box.innerHTML = points.map((pt, idx) => {
+    const timeStr = new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
+    const pinUrl = 'https://' + 'google.com' + pt.lat + ',' + pt.lng;
+    return '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
+      '<strong>Stop #' + (idx + 1) + ' (' + timeStr + '):</strong> ' + (pt.label || 'GPS Point') +
+      ' <a href="' + pinUrl + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + ' ↗]</a>' +
+      '</div>';
+  }).join('');
 }
 
 async function punchInDuty() {
@@ -160,7 +199,8 @@ async function punchInDuty() {
     });
   }
   notify('Duty started & GPS geo-tag recorded!');
-  checkTodayDuty();
+  await checkTodayDuty();
+  await loadMyLiveRoadmap();
 }
 
 async function recordCheckpoint(label) {
@@ -171,7 +211,8 @@ async function recordCheckpoint(label) {
     company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
     lat: geo.lat, lng: geo.lng, label: label
   });
-  notify('GPS Checkpoint added to today\'s route!');
+  notify('GPS Checkpoint added to live roadmap!');
+  await loadMyLiveRoadmap();
 }
 
 async function punchOutDuty() {
@@ -181,179 +222,57 @@ async function punchOutDuty() {
     punch_out_at: new Date().toISOString(), punch_out_lat: geo.lat, punch_out_lng: geo.lng, status: 'completed'
   }).eq('id', activeShift.id);
   notify('Duty completed & Punch-Out time recorded!');
-  checkTodayDuty();
+  await checkTodayDuty();
+  await loadMyLiveRoadmap();
 }
 
-async function saveParty(e) {
-  e.preventDefault();
-  const btn = document.getElementById('savePartyBtn');
-  btn.disabled = true;
-  btn.textContent = 'Capturing GPS & Saving...';
-
-  const geo = await getGeoLocation();
-  const bizType = document.getElementById('pBizType').value;
-  const distId = document.getElementById('pDistributor').value || null;
-
-  const payload = {
-    company_id: currentProfile.company_id,
-    created_by: currentProfile.id,
-    assigned_rep_id: currentProfile.id,
-    assigned_distributor_id: (bizType === 'retail' || bizType === 'depot_store') ? distId : null,
-    business_type: bizType,
-    shop_name: document.getElementById('pShopName').value.trim(),
-    owner_name: document.getElementById('pOwnerName').value.trim(),
-    phone: document.getElementById('pPhone').value.trim(),
-    address: document.getElementById('pAddress').value.trim(),
-    lat: geo.lat,
-    lng: geo.lng,
-    gst_no: document.getElementById('pGst').value.trim() || null,
-    fssai_no: document.getElementById('pFssai').value.trim() || null,
-    remarks: document.getElementById('pRemarks').value.trim() || null,
-    existing_companies: document.getElementById('kCompanies').value.trim() || null,
-    warehouse_size: document.getElementById('kWarehouse').value.trim() || null,
-    annual_turnover: document.getElementById('kTurnover').value.trim() || null,
-    trade_license: document.getElementById('kTradeLic').value.trim() || null,
-    credit_limit: parseFloat(document.getElementById('kCredit').value) || 0,
-    discount_pct: parseFloat(document.getElementById('kDiscount').value) || 0,
-    payment_terms: document.getElementById('kPayment').value.trim() || null,
-    transport_name: document.getElementById('kTransport').value.trim() || null,
-    bank_details: document.getElementById('kBank').value.trim() || null
-  };
-
-  const { error } = await sb.from('parties').insert(payload);
-  if (error) {
-    notify(error.message, true);
-  } else {
-    if (activeShift && geo.lat) {
-      await sb.from('route_breadcrumbs').insert({
-        company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
-        lat: geo.lat, lng: geo.lng, label: 'Onboarded: ' + payload.shop_name
-      });
-    }
-    notify('Party onboarded & geo-tagged!');
-    e.target.reset();
-    toggleWholesaleFields();
-    await loadParties();
-  }
-  btn.disabled = false;
-  btn.textContent = 'Save Party with GPS Geo-Tag';
-}
-
-async function loadParties() {
-  const { data } = await sb.from('parties').select('*').order('created_at', { ascending: false });
-  allParties = data || [];
-
-  const dists = visibleProfiles.filter(u => ['stockist', 'channel_partner'].includes(u.role));
-  document.getElementById('pDistributor').innerHTML = '<option value="">-- Select Assigned Distributor --</option>' +
-    dists.map(d => '<option value="' + d.id + '">' + d.full_name + '</option>').join('');
-
-  document.getElementById('oParty').innerHTML = allParties.length === 0
-    ? '<option value="">-- Onboard a Party First --</option>'
-    : allParties.map(p => '<option value="' + p.id + '">' + p.shop_name + ' (' + p.business_type.toUpperCase() + ')</option>').join('');
-
-  updateOrderRate();
-
-  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
-  const tbody = document.getElementById('partiesTable');
-  if (allParties.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5">No parties assigned or onboarded yet.</td></tr>';
+function handleCatalogUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (file.size > 1500 * 1024) {
+    notify('Please upload a JPG/PNG/PDF smaller than 1.5 MB or paste a cloud PDF link.', true);
+    e.target.value = '';
     return;
   }
-
-  tbody.innerHTML = allParties.map(p => {
-    const badgeClass = p.business_type === 'retail' ? 'retail' : 'wholesale';
-    return '<tr>' +
-      '<td><strong>' + p.shop_name + '</strong><br><span class="badge ' + badgeClass + '">' + p.business_type + '</span></td>' +
-      '<td>' + p.owner_name + '<br><small style="color:#64748b">' + p.phone + '</small></td>' +
-      '<td><small>GST: ' + (p.gst_no || '—') + '</small><br><small>FSSAI: ' + (p.fssai_no || '—') + '</small></td>' +
-      '<td><small>By: ' + (nameMap[p.created_by] || 'Rep') + '</small><br><small style="color:#047857">Owner: ' + (nameMap[p.assigned_rep_id] || 'Rep') + '</small></td>' +
-      '<td><button class="btn-sm btn-view" onclick="openPartyModal(\'' + p.id + '\')">Details / Assign</button></td>' +
-      '</tr>';
-  }).join('');
-}
-
-function openPartyModal(partyId) {
-  const p = allParties.find(x => x.id === partyId);
-  if (!p) return;
-  selectedPartyForModal = p;
-
-  document.getElementById('pmTitle').textContent = p.shop_name;
-  document.getElementById('pmSub').textContent = p.business_type.toUpperCase() + ' • ' + (p.address || '');
-
-  const mapUrl = 'https://' + 'google.com' + p.lat + ',' + p.lng;
-  const mapLink = (p.lat && p.lng) ? '<a href="' + mapUrl + '" target="_blank" style="color:#059669;">View GPS Pin ↗</a>' : 'No GPS pin';
-
-  let html =
-    '<div class="meta-item"><small>Owner / Key Person</small><span>' + p.owner_name + '</span></div>' +
-    '<div class="meta-item"><small>Mobile</small><span>' + p.phone + '</span></div>' +
-    '<div class="meta-item"><small>GST No.</small><span>' + (p.gst_no || '—') + '</span></div>' +
-    '<div class="meta-item"><small>FSSAI License</small><span>' + (p.fssai_no || '—') + '</span></div>' +
-    '<div class="meta-item"><small>Geo-Location</small><span>' + mapLink + '</span></div>' +
-    '<div class="meta-item"><small>Remarks</small><span>' + (p.remarks || '—') + '</span></div>';
-
-  if (p.business_type === 'wholesale' || p.business_type === 'distributor') {
-    html +=
-      '<div class="meta-item"><small>Existing Companies</small><span>' + (p.existing_companies || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Warehouse Size</small><span>' + (p.warehouse_size || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Annual Turnover</small><span>' + (p.annual_turnover || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Trade License</small><span>' + (p.trade_license || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Credit & Discount</small><span>₹' + (p.credit_limit || 0) + ' (' + (p.discount_pct || 0) + '%)</span></div>' +
-      '<div class="meta-item"><small>Payment & Transport</small><span>' + (p.payment_terms || '—') + ' / ' + (p.transport_name || '—') + '</span></div>' +
-      '<div class="meta-item"><small>Bank Details</small><span>' + (p.bank_details || '—') + '</span></div>';
-  }
-
-  document.getElementById('pmDetailsGrid').innerHTML = html;
-
-  // Direct Ladder Assignment: Super Admin, VP, Local Admin, Regional Manager, Sales Manager assign directly without needing lower approval!
-  const directAssignRoles = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager'];
-  const transferBox = document.getElementById('managerTransferBox');
-
-  if (directAssignRoles.includes(currentProfile.role)) {
-    transferBox.classList.remove('hidden');
-    transferBox.querySelector('h4').textContent = 'Direct Authority Assignment (No Lower Approval Required)';
-    const assignableStaff = visibleProfiles.filter(u =>
-      ['sales_rep', 'senior_sales', 'sales_manager', 'regional_manager'].includes(u.role)
-    );
-    document.getElementById('transferRepSelect').innerHTML = assignableStaff.map(r =>
-      '<option value="' + r.id + '">' + r.full_name + ' (' + (ROLE_META[r.role]?.label || r.role) + ')</option>'
-    ).join('');
-  } else {
-    transferBox.classList.add('hidden');
-  }
-
-  document.getElementById('partyModal').classList.remove('hidden');
-}
-
-async function confirmPartyTransfer() {
-  if (!selectedPartyForModal) return;
-  const newRepId = document.getElementById('transferRepSelect').value;
-  const { error } = await sb.rpc('manager_transfer_party', { target_party_id: selectedPartyForModal.id, new_rep_id: newRepId });
-  if (error) notify(error.message, true);
-  else {
-    notify('Party assigned directly!');
-    closePartyModal();
-    loadParties();
-  }
-}
-
-function closePartyModal() {
-  document.getElementById('partyModal').classList.add('hidden');
+  pendingCatalogType = file.type.includes('pdf') ? 'pdf' : 'image';
+  const reader = new FileReader();
+  reader.onload = () => { pendingCatalogDataUrl = reader.result; };
+  reader.readAsDataURL(file);
 }
 
 async function loadProducts() {
   const { data } = await sb.from('products').select('*').eq('is_active', true).order('name');
   allProducts = data || [];
+  const isVpOrSuper = ['super_admin', 'vp'].includes(currentProfile.role);
+
   document.getElementById('oProduct').innerHTML = allProducts.map(pr =>
     '<option value="' + pr.id + '">[' + pr.sector + '] ' + pr.name + ' (' + pr.unit + ')</option>'
   ).join('');
-  document.getElementById('productsTable').innerHTML = allProducts.map(pr =>
-    '<tr><td>' + pr.sector + '<br><small>' + (pr.sku_code || '') + '</small></td><td>' + pr.name + '</td><td>₹' + pr.mrp + '</td><td>₹' + pr.retail_rate + '</td><td>₹' + pr.distributor_rate + '</td></tr>'
-  ).join('');
+
+  document.getElementById('productsTable').innerHTML = allProducts.map(pr => {
+    const catLink = pr.catalog_url
+      ? '<a href="' + pr.catalog_url + '" target="_blank" style="color:#059669;font-weight:800;">View Catalog ↗</a>'
+      : '—';
+    const delBtn = isVpOrSuper
+      ? '<button class="btn-sm btn-del" onclick="removeProduct(\'' + pr.id + '\')">Remove</button>'
+      : '—';
+
+    return '<tr>' +
+      '<td>' + pr.sector + '<br><small>' + (pr.sku_code || '') + '</small></td>' +
+      '<td><strong>' + pr.name + '</strong><br><small>Master Stock: ' + (pr.master_stock_qty || 0) + '</small></td>' +
+      '<td>MRP: ₹' + pr.mrp + '<br>Ret: ₹' + pr.retail_rate + ' | Dist: ₹' + pr.distributor_rate + '</td>' +
+      '<td>' + catLink + '</td>' +
+      '<td>' + delBtn + '</td>' +
+      '</tr>';
+  }).join('');
   updateOrderRate();
 }
 
 async function addProduct(e) {
   e.preventDefault();
+  const manualUrl = document.getElementById('prCatalogUrl').value.trim();
+  const finalCatalog = pendingCatalogDataUrl || manualUrl || null;
+
   const { error } = await sb.from('products').insert({
     company_id: currentProfile.company_id,
     sector: document.getElementById('prSector').value,
@@ -362,10 +281,26 @@ async function addProduct(e) {
     unit: document.getElementById('prUnit').value.trim(),
     mrp: parseFloat(document.getElementById('prMrp').value),
     retail_rate: parseFloat(document.getElementById('prRetail').value),
-    distributor_rate: parseFloat(document.getElementById('prDist').value)
+    distributor_rate: parseFloat(document.getElementById('prDist').value),
+    master_stock_qty: parseInt(document.getElementById('prStock').value) || 0,
+    catalog_url: finalCatalog,
+    catalog_type: pendingCatalogType || (manualUrl ? 'pdf' : null)
   });
+
   if (error) notify(error.message, true);
-  else { notify('Product added!'); e.target.reset(); loadProducts(); }
+  else {
+    notify('Product & catalog added!');
+    pendingCatalogDataUrl = null;
+    e.target.reset();
+    loadProducts();
+  }
+}
+
+async function removeProduct(prodId) {
+  if (!confirm('Remove this product from catalog?')) return;
+  const { error } = await sb.from('products').update({ is_active: false }).eq('id', prodId);
+  if (error) notify(error.message, true);
+  else { notify('Product removed.'); loadProducts(); }
 }
 
 function updateOrderRate() {
@@ -378,8 +313,8 @@ function updateOrderRate() {
   const isWholesale = ['wholesale', 'distributor'].includes(party.business_type);
   const rate = isWholesale ? prod.distributor_rate : prod.retail_rate;
   const total = (rate * qty).toFixed(2);
-  const routeTarget = isWholesale ? 'Direct Wholesale/Distributor → Routed to ACCOUNTS' : 'Retail/Depot → Routed to ASSIGNED DISTRIBUTOR';
-  box.textContent = 'Rate: ₹' + rate + ' × ' + qty + ' = ₹' + total + ' | Route: ' + routeTarget;
+  const routeTarget = isWholesale ? 'Routed to ACCOUNTS for Official Medistore Bill' : 'Routed to ASSIGNED DISTRIBUTOR';
+  box.textContent = 'Rate: ₹' + rate + ' × ' + qty + ' = ₹' + total + ' | ' + routeTarget;
 }
 
 async function submitOrder(e) {
@@ -399,6 +334,7 @@ async function submitOrder(e) {
     sales_rep_id: currentProfile.id,
     distributor_id: isWholesale ? null : party.assigned_distributor_id,
     order_channel: isWholesale ? 'direct_wholesale_accounts' : 'retail_via_distributor',
+    hand_bill_no: document.getElementById('oHandBill').value.trim() || null,
     total_amount: total,
     notes: document.getElementById('oNotes').value.trim() || null
   }).select().single();
@@ -406,7 +342,7 @@ async function submitOrder(e) {
   if (error) { notify(error.message, true); return; }
 
   await sb.from('order_items').insert({ order_id: order.id, product_id: prod.id, qty: qty, rate: rate, line_total: total });
-  notify('Order ' + order.order_no + ' booked (₹' + total + ')!');
+  notify('Order ' + order.order_no + ' booked!');
   e.target.reset();
   loadOrders();
 }
@@ -418,17 +354,28 @@ async function loadOrders() {
     tbody.innerHTML = '<tr><td colspan="5">No orders found in your queue.</td></tr>';
     return;
   }
+  const canDeleteMedistoreBill = ['super_admin', 'vp', 'accounts_manager', 'accounts'].includes(currentProfile.role);
   const partyMap = Object.fromEntries(allParties.map(p => [p.id, p.shop_name]));
+
   tbody.innerHTML = data.map(o => {
-    const isAcc = o.order_channel === 'direct_wholesale_accounts';
+    const delBtn = canDeleteMedistoreBill
+      ? '<button class="btn-sm btn-del" onclick="deleteMedistoreOrder(\'' + o.id + '\')">Delete</button>'
+      : '—';
     return '<tr>' +
-      '<td><strong>' + o.order_no + '</strong>' + (o.bill_no ? '<br><small style="color:#047857">Bill: ' + o.bill_no + '</small>' : '') + '</td>' +
-      '<td>' + (partyMap[o.party_id] || 'Party') + '</td>' +
-      '<td><span class="badge ' + (isAcc ? 'wholesale' : 'retail') + '">' + (isAcc ? 'Accounts Bill' : 'Distributor') + '</span></td>' +
+      '<td><strong>' + o.order_no + '</strong>' + (o.hand_bill_no ? '<br><small>Hand Slip: ' + o.hand_bill_no + '</small>' : '') + '</td>' +
+      '<td>' + (partyMap[o.party_id] || 'Client') + '</td>' +
+      '<td>' + (o.bill_no ? '<strong style="color:#047857">Medistore #' + o.bill_no + '</strong>' : '<small>Pending Medistore Bill</small>') + '</td>' +
       '<td>₹' + o.total_amount + '</td>' +
-      '<td><small>Acc: ' + o.accounts_status + '</small><br><small>Log: ' + o.logistics_status + '</small></td>' +
+      '<td>' + delBtn + '</td>' +
       '</tr>';
   }).join('');
+}
+
+async function deleteMedistoreOrder(orderId) {
+  if (!confirm('Delete this Medistore order/bill? (Accounts/VP/Super Admin only)')) return;
+  const { error } = await sb.from('orders').delete().eq('id', orderId);
+  if (error) notify(error.message, true);
+  else { notify('Medistore bill deleted.'); loadOrders(); }
 }
 
 async function loadAttendanceAndRoutes() {
@@ -447,17 +394,25 @@ async function loadAttendanceAndRoutes() {
     const sh = shiftMap[s.id];
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
-    const pinUrl = sh ? ('https://' + 'google.com' + sh.punch_in_lat + ',' + sh.punch_in_lng) : '';
-    const routeBtn = (!isHr && sh && sh.punch_in_lat) ? '<a href="' + pinUrl + '" target="_blank" style="color:#059669;font-size:11px;font-weight:800;">View GPS Pin ↗</a>' : '';
+    const roadmapBtn = (!isHr && sh)
+      ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\', \'' + s.full_name + '\')">Load Live Roadmap</button>'
+      : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty Today') + '</small>';
 
     return '<tr>' +
       '<td><strong>' + s.full_name + '</strong></td>' +
       '<td>' + (ROLE_META[s.role]?.label || s.role) + '</td>' +
       '<td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td>' +
-      '<td>In: ' + inTime + ' | Out: ' + outTime + '<br>' + routeBtn + '</td>' +
-      '<td><small>' + (isHr ? 'HR Attendance Only' : 'Route & Visits Active') + '</small></td>' +
+      '<td>In: ' + inTime + ' | Out: ' + outTime + '</td>' +
+      '<td>' + roadmapBtn + '</td>' +
       '</tr>';
   }).join('');
+}
+
+async function viewStaffLiveRoadmap(userId, staffName) {
+  showTab('sales');
+  document.getElementById('liveRoadmapCard').classList.remove('hidden');
+  notify('Showing live GPS roadmap for ' + staffName);
+  await loadMyLiveRoadmap(userId);
 }
 
 function populateAllowedRoles(myRole) {
