@@ -34,7 +34,7 @@ function notify(msg, isError) {
 
 function showTab(tab) {
   document.getElementById('globalAlert').classList.add('hidden');
-  ['sales', 'products', 'attendance', 'team', 'profile'].forEach(t => {
+  ['sales', 'products', 'attendance', 'team', 'ops', 'profile'].forEach(t => {
     const el = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
     if (el) el.classList.toggle('hidden', tab !== t);
     const nav = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
@@ -118,6 +118,7 @@ async function boot() {
 
   await Promise.all([checkTodayDuty(), loadProducts(), loadParties(), loadOrders()]);
   if (myRank >= 40) loadAttendanceAndRoutes();
+  if (typeof initOperationsModule === 'function') await initOperationsModule();
 }
 
 async function checkTodayDuty() {
