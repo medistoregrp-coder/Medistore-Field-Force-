@@ -17,7 +17,7 @@ document.getElementById('appRoot').innerHTML = `
   </div>
 
   <div class="nav">
-    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Live Map & Clients</button>
+    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Beat Visits & Clients</button>
     <button id="navProducts" class="nav-btn" onclick="showTab('products')">2. Product Catalog & Schemes</button>
     <button id="navMfg" class="nav-btn hidden" onclick="showTab('mfg')">🏭 Manufacturing Master (VP/Super)</button>
     <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Team Attendance & Routes</button>
@@ -33,7 +33,7 @@ document.getElementById('appRoot').innerHTML = `
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
-    <!-- TAB 1: FIELD DUTY, LIVE MAP, CLIENTS & GST ORDER CART -->
+    <!-- TAB 1: FIELD DUTY, BEAT VISIT CHECKLIST, LIVE MAP, CLIENTS & GST ORDER CART -->
     <div id="tabSales">
       <div id="dutyBanner" class="duty-banner">
         <div>
@@ -54,6 +54,20 @@ document.getElementById('appRoot').innerHTML = `
         </div>
       </div>
 
+      <!-- TODAY'S BEAT VISIT CHECKLIST (AUTO-LISTS ACTIVE CLIENTS FOR GOOD / REPEAT ORDER / NO ORDER / BAD TAGGING) -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Today's Beat Client Visit Checklist (Mark Good, Repeat Order, No Order or Bad)</h2>
+          <button class="btn-refresh" onclick="renderDailyBeatVisitChecklist()">↻ Refresh Beat List</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Client Outlet & Category</th><th>Last Visit Status</th><th>Visit Outcome</th><th>Action</th></tr></thead>
+            <tbody id="dailyBeatChecklistTable"><tr><td colspan="4">Loading beat outlets...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card" id="liveRoadmapCard">
         <div class="card-header">
           <h2>Live GPS Map & Today's Route Roadmap</h2>
@@ -68,12 +82,23 @@ document.getElementById('appRoot').innerHTML = `
 
       <div class="card">
         <div class="card-header">
-          <h2>Client List & Beat Directory <small id="clientTableHeaderNote" style="color:#059669;"></small></h2>
+          <h2>Client Directory (Filter by Category & Visit Outcome) <small id="clientTableHeaderNote" style="color:#059669;"></small></h2>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <input id="clientSearchInput" type="text" placeholder="Search shop, owner, phone..." oninput="renderFilteredParties()" style="width:190px;padding:6px 10px;" />
+            <input id="clientSearchInput" type="text" placeholder="Search shop, owner, phone..." oninput="renderFilteredParties()" style="width:180px;padding:6px 10px;" />
             <select id="clientFilterType" onchange="renderFilteredParties()" style="width:155px;padding:6px 10px;">
-              <option value="all">All Categories</option><option value="retail">Retail Store</option>
-              <option value="depot_store">Depot Store</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor</option>
+              <option value="all">All Categories</option>
+              <option value="retail">Retail Store</option>
+              <option value="depot_store">Depot Store</option>
+              <option value="wholesale">Wholesaler</option>
+              <option value="distributor">Distributor</option>
+            </select>
+            <select id="clientOutcomeFilter" onchange="renderFilteredParties()" style="width:155px;padding:6px 10px;">
+              <option value="all">All Visit Outcomes</option>
+              <option value="Good">🟢 Good Visit</option>
+              <option value="Repeat Order">🔁 Repeat Order</option>
+              <option value="No Order">⚪ No Order</option>
+              <option value="Bad">🔴 Bad / Complaint</option>
+              <option value="Not Visited">Not Visited Yet</option>
             </select>
             <button id="btnAdminExportClients" class="btn-refresh hidden" onclick="exportClientsCsvAdminOnly()">⬇ Export CSV</button>
             <button class="btn-refresh" onclick="loadParties()">↻ Refresh</button>
@@ -81,7 +106,7 @@ document.getElementById('appRoot').innerHTML = `
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Shop / Firm & Status</th><th>Owner & Phone</th><th>Market / Address</th><th>GST / FSSAI</th><th>Owner Rep</th><th>Action</th></tr></thead>
+            <thead><tr><th>Shop / Firm & Visit Tag</th><th>Owner & Phone</th><th>Market / Address</th><th>GST / FSSAI</th><th>Owner Rep</th><th>Action</th></tr></thead>
             <tbody id="partiesTable"><tr><td colspan="6">Loading clients...</td></tr></tbody>
           </table>
         </div>
@@ -89,7 +114,7 @@ document.getElementById('appRoot').innerHTML = `
 
       <div class="grid-2">
         <div class="card" id="partyFormCard">
-          <h2>Add New Client (Retail / Wholesaler / Distributor)</h2>
+          <h2>Add New Client (Retail / Depot Store / Wholesaler / Distributor)</h2>
           <form onsubmit="saveParty(event)">
             <div class="row-2">
               <div class="field"><label>Client Category</label><select id="pBizType" onchange="toggleWholesaleFields()"><option value="retail">Retail Store / Chemist</option><option value="depot_store">Depot Store</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor / Stockist</option></select></div>
