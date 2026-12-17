@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Medistore Field Force — Sales, HRMS & Operations</title>
+  <title>Medistore Field Force — Enterprise CRM, HRMS & Stock</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -23,22 +23,24 @@
   </div>
 
   <div class="nav">
-    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Parties & Orders</button>
-    <button id="navProducts" class="nav-btn hidden" onclick="showTab('products')">2. Product Master</button>
-    <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Team Attendance & Routes</button>
-    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">4. Create & Manage IDs</button>
-    <button id="navOps" class="nav-btn hidden" onclick="showTab('ops')">5. Billing, Logistics & Distributor Desk</button>
+    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Clients & Hand Bills</button>
+    <button id="navProducts" class="nav-btn" onclick="showTab('products')">2. Product Catalog (JPG/PDF)</button>
+    <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Live GPS Roadmap & Team</button>
+    <button id="navOps" class="nav-btn hidden" onclick="showTab('ops')">4. Medistore Billing & Logistics</button>
+    <button id="navStock" class="nav-btn hidden" onclick="showTab('stock')">5. Stock Inventory</button>
+    <button id="navHr" class="nav-btn hidden" onclick="showTab('hr')">6. HR Leave, Salary & TA/DA</button>
+    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">7. Manage IDs</button>
     <button id="navProfile" class="nav-btn" onclick="showTab('profile')">My Profile</button>
   </div>
 
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
-    <!-- TAB 1: FIELD DUTY, PARTIES & ORDERS -->
+    <!-- TAB 1: FIELD DUTY, FILTERABLE CLIENTS & HAND/FIELD BILLS -->
     <div id="tabSales">
       <div id="dutyBanner" class="duty-banner">
         <div>
-          <strong style="font-size:15px;color:#064e3b;">Daily Field Duty & GPS Route Tracker</strong>
+          <strong style="font-size:15px;color:#064e3b;">Daily Field Duty & Live GPS Roadmap</strong>
           <div id="dutyStatusText" style="font-size:12.5px;color:#047857;margin-top:3px;">Checking today's punch-in status...</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -48,13 +50,25 @@
         </div>
       </div>
 
+      <!-- LIVE ON-SCREEN GPS ROADMAP CARD -->
+      <div class="card" id="liveRoadmapCard">
+        <div class="card-header">
+          <h2>Today's Live GPS Route Roadmap</h2>
+          <div style="display:flex;gap:8px;">
+            <a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Open Full Route on Map ↗</a>
+            <button class="btn-refresh" onclick="loadMyLiveRoadmap()">↻ Refresh Route</button>
+          </div>
+        </div>
+        <div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Punch in to start generating your live route timeline...</div>
+      </div>
+
       <div class="grid-2">
         <div class="card" id="partyFormCard">
-          <h2>Onboard New Party (Retail / Wholesaler / Distributor)</h2>
+          <h2>Add New Client (Retail / Wholesaler / Distributor)</h2>
           <form onsubmit="saveParty(event)">
             <div class="row-2">
               <div class="field">
-                <label>Business Nature</label>
+                <label>Client Category</label>
                 <select id="pBizType" onchange="toggleWholesaleFields()">
                   <option value="retail">Retail Store / Chemist</option>
                   <option value="depot_store">Depot Store</option>
@@ -102,51 +116,65 @@
             </div>
 
             <div class="field"><label>Remarks / Visit Notes</label><input id="pRemarks" type="text" /></div>
-            <button type="submit" id="savePartyBtn" class="btn-primary">Save Party with GPS Geo-Tag</button>
+            <button type="submit" id="savePartyBtn" class="btn-primary">Save Client with GPS Geo-Tag</button>
           </form>
         </div>
 
         <div class="card" id="orderFormCard">
-          <h2>Book Product Order</h2>
+          <h2>Book Order & Issue Hand Bill (Field / Manager)</h2>
           <form onsubmit="submitOrder(event)">
-            <div class="field"><label>Select Party</label><select id="oParty" required onchange="updateOrderRate()"></select></div>
+            <div class="field"><label>Select Client</label><select id="oParty" required onchange="updateOrderRate()"></select></div>
             <div class="row-2">
               <div class="field"><label>Select Product</label><select id="oProduct" required onchange="updateOrderRate()"></select></div>
               <div class="field"><label>Quantity</label><input id="oQty" type="number" min="1" value="1" required onchange="updateOrderRate()" /></div>
             </div>
-            <div id="orderRoutingPreview" class="alert" style="font-size:12px;">Select a party and product to see pricing.</div>
+            <div class="field">
+              <label>Hand / Field Slip No. (Optional)</label>
+              <input id="oHandBill" type="text" placeholder="e.g. HB-1024 (Official Medistore Bill issued by Accounts/VP/Super Admin)" />
+            </div>
+            <div id="orderRoutingPreview" class="alert" style="font-size:12px;">Select a client and product to see pricing.</div>
             <div class="field"><label>Order Notes</label><input id="oNotes" type="text" /></div>
-            <button type="submit" class="btn-primary">Confirm & Route Order</button>
+            <button type="submit" class="btn-primary">Confirm Order & Hand Slip</button>
           </form>
 
-          <h2 style="margin-top:20px;">Recent Orders (Role-Filtered)</h2>
+          <h2 style="margin-top:20px;">Recent Orders & Bills</h2>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>Order #</th><th>Party</th><th>Channel</th><th>Total</th><th>Status</th></tr></thead>
+              <thead><tr><th>Order / Hand Bill</th><th>Client</th><th>Medistore Bill</th><th>Total</th><th>Action</th></tr></thead>
               <tbody id="ordersTable"><tr><td colspan="5">Loading orders...</td></tr></tbody>
             </table>
           </div>
         </div>
       </div>
 
+      <!-- FILTERABLE CLIENT LIST WITH MANAGER-APPROVED REMOVAL -->
       <div class="card">
         <div class="card-header">
-          <h2>Party Register (Strict Rep & Manager Isolation)</h2>
-          <button class="btn-refresh" onclick="loadParties()">↻ Refresh</button>
+          <h2>Client Directory (Filter by Category)</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="clientFilterType" onchange="renderFilteredParties()" style="width:170px;padding:6px 10px;">
+              <option value="all">All Clients</option>
+              <option value="retail">Retail Only</option>
+              <option value="depot_store">Depot Store Only</option>
+              <option value="wholesale">Wholesaler Only</option>
+              <option value="distributor">Distributor Only</option>
+            </select>
+            <button class="btn-refresh" onclick="loadParties()">↻ Refresh</button>
+          </div>
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Shop / Firm & Type</th><th>Owner & Phone</th><th>GST / FSSAI</th><th>Collected By / Owner</th><th>Action</th></tr></thead>
-            <tbody id="partiesTable"><tr><td colspan="5">Loading parties...</td></tr></tbody>
+            <thead><tr><th>Shop / Firm & Category</th><th>Owner & Phone</th><th>GST / FSSAI</th><th>Owner Rep</th><th>Action</th></tr></thead>
+            <tbody id="partiesTable"><tr><td colspan="5">Loading clients...</td></tr></tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- TAB 2: PRODUCT MASTER -->
+    <!-- TAB 2: PRODUCT CATALOG (JPG/PDF) — ONLY VP & SUPER ADMIN CAN ADD/REMOVE -->
     <div id="tabProducts" class="grid-2 hidden">
-      <div class="card">
-        <h2>Add New Product</h2>
+      <div class="card hidden" id="productEditorCard">
+        <h2>Add Product & Catalog (JPG / PDF) — VP & Super Admin Only</h2>
         <form onsubmit="addProduct(event)">
           <div class="row-2">
             <div class="field">
@@ -163,38 +191,201 @@
             <div class="field"><label>MRP (₹)</label><input id="prMrp" type="number" step="0.01" required /></div>
             <div class="field"><label>Retail Rate (₹)</label><input id="prRetail" type="number" step="0.01" required /></div>
           </div>
-          <div class="field"><label>Wholesaler / Distributor Rate (₹)</label><input id="prDist" type="number" step="0.01" required /></div>
-          <button type="submit" class="btn-primary">Add Product</button>
+          <div class="row-2">
+            <div class="field"><label>Wholesaler / Dist. Rate (₹)</label><input id="prDist" type="number" step="0.01" required /></div>
+            <div class="field"><label>Initial Master Stock</label><input id="prStock" type="number" value="0" /></div>
+          </div>
+          <div class="field">
+            <label>Catalog Visual / Brochure (JPG/PNG Image or PDF Link)</label>
+            <input id="prCatalogFile" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="handleCatalogUpload(event)" />
+            <input id="prCatalogUrl" type="text" placeholder="Or paste PDF / Image URL here" style="margin-top:6px;" />
+          </div>
+          <button type="submit" class="btn-primary">Save Product & Catalog</button>
         </form>
       </div>
       <div class="card">
-        <h2>Active Product Catalog</h2>
+        <h2>Product Catalog & Brochures</h2>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Sector</th><th>Product</th><th>MRP</th><th>Retail</th><th>Dist.</th></tr></thead>
+            <thead><tr><th>Sector</th><th>Product</th><th>Rates (MRP / Ret / Dist)</th><th>Catalog</th><th>Action</th></tr></thead>
             <tbody id="productsTable"></tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- TAB 3: TEAM ATTENDANCE & GPS ROUTES -->
+    <!-- TAB 3: TEAM ATTENDANCE & LIVE GPS ROADMAPS -->
     <div id="tabAttendance" class="hidden">
       <div class="card">
         <div class="card-header">
-          <h2>Live Availability, Punch-In/Out & GPS Routes</h2>
+          <h2>Team Live Availability & On-Screen GPS Roadmaps</h2>
           <button class="btn-refresh" onclick="loadAttendanceAndRoutes()">↻ Refresh Live</button>
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Staff Member</th><th>Role</th><th>Live Status</th><th>Today's Duty & Route</th><th>Access</th></tr></thead>
+            <thead><tr><th>Staff Member</th><th>Role</th><th>Live Status</th><th>Today's Duty & Route</th><th>Live Roadmap</th></tr></thead>
             <tbody id="attendanceTable"></tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- TAB 4: CREATE & MANAGE IDS -->
+    <!-- TAB 4: MEDISTORE BILLING & LOGISTICS DESK -->
+    <div id="tabOps" class="hidden">
+      <div class="card hidden" id="accountsDeskCard">
+        <div class="card-header">
+          <h2>Medistore Official Billing Desk (Accounts, VP & Super Admin Only)</h2>
+          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh Queue</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Order & Hand Slip</th><th>Client & GST</th><th>Amount</th><th>Status</th><th>Medistore Bill / Action</th></tr>
+            </thead>
+            <tbody id="accountsTable"><tr><td colspan="5">Loading billing queue...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card hidden" id="logisticsDeskCard">
+        <div class="card-header">
+          <h2>Logistics Dispatch Desk</h2>
+          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh Queue</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Order & Medistore Bill #</th><th>Client & Transport</th><th>Delivery Status</th><th>Dispatch / LR Details</th></tr>
+            </thead>
+            <tbody id="logisticsTable"><tr><td colspan="4">Loading dispatch queue...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card hidden" id="distributorDeskCard">
+        <div class="card-header">
+          <h2>Distributor Portal — Assigned Retailers & Billing</h2>
+          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Order #</th><th>Assigned Retailer</th><th>Amount</th><th>Bill # & Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="distributorOrdersTable"><tr><td colspan="5">Loading distributor orders...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: STOCK INVENTORY (Role-Isolated) -->
+    <div id="tabStock" class="grid-2 hidden">
+      <div class="card" id="masterStockCard">
+        <h2>Update Stock Inventory</h2>
+        <form onsubmit="updateStockQty(event)">
+          <div class="field"><label>Select Product</label><select id="stProduct" required></select></div>
+          <div id="vpStockBucketRow" class="row-2 hidden">
+            <div class="field">
+              <label>Stock Bucket (VP / Super Admin)</label>
+              <select id="stBucket">
+                <option value="master_hq">Master HQ Stock</option>
+                <option value="warehouse_ops">Warehouse Stock (Accounts/Logistics)</option>
+                <option value="distributor_partner">Channel Partner / Stockist</option>
+              </select>
+            </div>
+            <div class="field"><label>Partner (If Partner Bucket)</label><select id="stPartner"></select></div>
+          </div>
+          <div class="field"><label>Available Quantity</label><input id="stQty" type="number" min="0" required /></div>
+          <button type="submit" class="btn-primary">Save Stock Count</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Permitted Stock Ledger</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Product</th><th>Stock Location / Owner</th><th>Available Qty</th></tr></thead>
+            <tbody id="stockTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 6: HR LEAVE, SALARY & TA/DA (Strict VP & Super Admin Salary/TADA Lock) -->
+    <div id="tabHr" class="hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Apply for Leave</h2>
+          <form onsubmit="submitLeaveRequest(event)">
+            <div class="row-2">
+              <div class="field"><label>Leave Type</label><select id="lvType"><option value="Casual">Casual Leave</option><option value="Sick">Sick Leave</option><option value="Earned">Earned Leave</option></select></div>
+              <div class="field"><label>From Date</label><input id="lvFrom" type="date" required /></div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>To Date</label><input id="lvTo" type="date" required /></div>
+              <div class="field"><label>Reason</label><input id="lvReason" type="text" required /></div>
+            </div>
+            <button type="submit" class="btn-primary">Submit Leave Request</button>
+          </form>
+
+          <h2 style="margin-top:20px;">Submit TA/DA Travel Claim (VP & Super Admin Eyes Only)</h2>
+          <form onsubmit="submitTadaClaim(event)">
+            <div class="row-2">
+              <div class="field"><label>Travel Date</label><input id="tdDate" type="date" required /></div>
+              <div class="field"><label>Distance (KM)</label><input id="tdKm" type="number" step="0.1" required /></div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>TA Amount (₹)</label><input id="tdTa" type="number" step="0.01" required /></div>
+              <div class="field"><label>DA Amount (₹)</label><input id="tdDa" type="number" step="0.01" required /></div>
+            </div>
+            <div class="field"><label>Route / Remarks</label><input id="tdRemarks" type="text" /></div>
+            <button type="submit" class="btn-primary">Submit TA/DA Claim</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Leave Register (HR / VP / Super Admin)</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Staff</th><th>Type</th><th>Dates</th><th>Status</th></tr></thead>
+              <tbody id="leavesTable"></tbody>
+            </table>
+          </div>
+
+          <h2 style="margin-top:20px;">TA/DA Claims (VP & Super Admin Only)</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Staff</th><th>Date & KM</th><th>Total</th><th>Status</th></tr></thead>
+              <tbody id="tadaTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- SALARY DISBURSEMENT CARD (Strictly VP & Super Admin Only) -->
+      <div class="card hidden" id="vpSalaryCard">
+        <h2>Salary & TA/DA Payroll Entry (VP & Super Admin Exclusive)</h2>
+        <form onsubmit="saveSalaryRecord(event)" class="row-2">
+          <div class="field"><label>Staff Member</label><select id="salUser"></select></div>
+          <div class="field"><label>Month</label><input id="salMonth" type="text" placeholder="e.g. Dec 2026" required /></div>
+          <div class="field"><label>Basic Salary (₹)</label><input id="salBasic" type="number" required /></div>
+          <div class="field"><label>Incentive (₹)</label><input id="salInc" type="number" value="0" /></div>
+          <div class="field"><label>Approved TA/DA Payout (₹)</label><input id="salTada" type="number" value="0" /></div>
+          <div class="field" style="display:flex;align-items:flex-end;"><button type="submit" class="btn-primary">Save Payroll Slip</button></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Salary & Payout Slips</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Staff</th><th>Month</th><th>Basic</th><th>TA/DA</th><th>Net Paid</th></tr></thead>
+            <tbody id="salaryTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 7: CREATE & MANAGE IDS -->
     <div id="tabTeam" class="grid-2 hidden">
       <div class="card">
         <h2>Issue New Staff / Distributor Login ID</h2>
@@ -226,67 +417,19 @@
       </div>
     </div>
 
-    <!-- TAB 5: ACCOUNTS BILLING, LOGISTICS DISPATCH & DISTRIBUTOR PORTAL -->
-    <div id="tabOps" class="hidden">
-      <div class="card hidden" id="accountsDeskCard">
-        <div class="card-header">
-          <h2>Accounts Billing Desk (Wholesaler & Distributor Orders Only)</h2>
-          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh Queue</button>
-        </div>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr><th>Order # & Date</th><th>Party & GST</th><th>Amount</th><th>Bill Status</th><th>Generate Bill / Action</th></tr>
-            </thead>
-            <tbody id="accountsTable"><tr><td colspan="5">Loading billing queue...</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card hidden" id="logisticsDeskCard">
-        <div class="card-header">
-          <h2>Logistics Dispatch Desk (Billed Orders & Delivery Tracking)</h2>
-          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh Queue</button>
-        </div>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr><th>Order & Bill #</th><th>Delivery Party & Transport</th><th>Delivery Status</th><th>Dispatch / LR Details</th></tr>
-            </thead>
-            <tbody id="logisticsTable"><tr><td colspan="4">Loading dispatch queue...</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card hidden" id="distributorDeskCard">
-        <div class="card-header">
-          <h2>Distributor Portal — Assigned Retailers & Billing</h2>
-          <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh</button>
-        </div>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr><th>Order #</th><th>Assigned Retailer</th><th>Amount</th><th>Distributor Bill # & Status</th><th>Action</th></tr>
-            </thead>
-            <tbody id="distributorOrdersTable"><tr><td colspan="5">Loading distributor orders...</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- TAB 6: MY PROFILE -->
+    <!-- TAB 8: MY PROFILE -->
     <div id="tabProfile" class="card hidden">
       <h2>My Profile</h2>
       <div id="myProfileSummary" class="meta-grid"></div>
     </div>
   </div>
 
-  <!-- PARTY DETAILS & MANAGER TRANSFER MODAL -->
+  <!-- CLIENT DETAILS, TRANSFER & MANAGER-APPROVED REMOVAL MODAL -->
   <div id="partyModal" class="modal-backdrop hidden" onclick="if(event.target===this) closePartyModal()">
     <div class="modal-card">
       <div class="modal-top">
         <div>
-          <h2 id="pmTitle" style="margin:0;font-size:18px;">Party Details</h2>
+          <h2 id="pmTitle" style="margin:0;font-size:18px;">Client Details</h2>
           <p id="pmSub" style="margin:3px 0 0;font-size:12px;color:#a7f3d0;">KYB & Ownership Record</p>
         </div>
         <button onclick="closePartyModal()" class="btn-logout">✕ Close</button>
@@ -294,10 +437,13 @@
       <div class="modal-body">
         <div id="pmDetailsGrid" class="meta-grid"></div>
         <div id="managerTransferBox" class="kyb-box hidden">
-          <h4>Manager Approval: Transfer Party Ownership to Another Sales Rep</h4>
+          <h4>Manager Authority: Reassign or Remove Client</h4>
           <div class="row-2">
             <select id="transferRepSelect"></select>
-            <button type="button" onclick="confirmPartyTransfer()" class="btn-primary">Approve & Transfer Party</button>
+            <button type="button" onclick="confirmPartyTransfer()" class="btn-primary">Assign Client</button>
+          </div>
+          <div style="margin-top:10px;text-align:right;">
+            <button type="button" onclick="deletePartyApproved()" class="btn-del" style="padding:8px 14px;border-radius:8px;border:none;font-weight:700;cursor:pointer;">Remove Client (Manager Approved)</button>
           </div>
         </div>
       </div>
@@ -305,6 +451,7 @@
   </div>
 
   <script src="ops.js"></script>
+  <script src="hr_stock.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
