@@ -48,13 +48,12 @@ function handleFieldSelfieCapture(e) {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
-      const maxW = 480;
-      const scale = Math.min(1, maxW / img.width);
+      const scale = Math.min(1, 480 / img.width);
       canvas.width = img.width * scale;
       canvas.height = img.height * scale;
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       pendingFieldSelfie = canvas.toDataURL('image/jpeg', 0.72);
-      notify('Selfie photo attached & compressed! Ready for Punch-In / Visit Stop.');
+      notify('Selfie photo attached & compressed!');
     };
     img.src = ev.target.result;
   };
@@ -73,8 +72,8 @@ function getGeoLocation() {
 }
 
 function toggleWholesaleFields() {
-  const val = document.getElementById('pBizType').value;
-  document.getElementById('wholesaleKybBox').classList.toggle('hidden', val === 'retail' || val === 'depot_store');
+  const val = document.getElementById('pBizType')?.value;
+  document.getElementById('wholesaleKybBox')?.classList.toggle('hidden', val === 'retail' || val === 'depot_store');
 }
 
 async function logout() {
@@ -84,63 +83,80 @@ async function logout() {
 }
 
 async function boot() {
-  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) { window.location.href = 'index.html'; return; }
+  try {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { window.location.href = 'index.html'; return; }
 
-  const { data: profile } = await sb.from('user_profiles').select('*').eq('id', session.user.id).single();
-  if (!profile || profile.is_active === false) { await logout(); return; }
+    const { data: profile, error: profErr } = await sb.from('user_profiles').select('*').eq('id', session.user.id).single();
+    if (profErr || !profile || profile.is_active === false) { await logout(); return; }
 
-  currentProfile = profile;
-  const r = profile.role;
+    currentProfile = profile;
+    const r = profile.role;
 
-  await sb.rpc('update_presence', { status_event: 'login' });
-  setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }); }, 45000);
+    try { await sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
+    setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }).catch(() => {}); }, 45000);
 
-  document.getElementById('welcomeText').textContent = profile.full_name + ' (' + (profile.phone || profile.email) + ')';
-  document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
-  document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
+    const wText = document.getElementById('welcomeText');
+    if (wText) wText.textContent = profile.full_name + ' (' + (profile.phone || profile.email) + ')';
+    const rBadge = document.getElementById('roleBadge');
+    if (rBadge) rBadge.textContent = ROLE_META[r]?.label || r;
+    const tAvatar = document.getElementById('topAvatar');
+    if (tAvatar) tAvatar.textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
 
-  const isSalesOrAdmin = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r);
-  const canSeeClients = isSalesOrAdmin || ['channel_partner', 'stockist', 'hr'].includes(r);
-  if (!canSeeClients) document.getElementById('navSales').classList.add('hidden');
+    const isSalesOrAdmin = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r);
+    const canSeeClients = isSalesOrAdmin || ['channel_partner', 'stockist', 'hr'].includes(r);
+    if (!canSeeClients) document.getElementById('navSales')?.classList.add('hidden');
 
-  if (!isSalesOrAdmin) {
-    document.getElementById('partyFormCard').classList.add('hidden');
-    document.getElementById('orderFormCard').classList.add('hidden');
-    document.getElementById('dutyBanner').classList.add('hidden');
-    document.getElementById('liveRoadmapCard').classList.add('hidden');
-  }
-  if (r === 'hr') document.getElementById('clientTableHeaderNote').textContent = '(HR Masked View: Category & Territory Only)';
+    if (!isSalesOrAdmin) {
+      document.getElementById('partyFormCard')?.classList.add('hidden');
+      document.getElementById('orderFormCard')?.classList.add('hidden');
+      document.getElementById('dutyBanner')?.classList.add('hidden');
+      document.getElementById('liveRoadmapCard')?.classList.add('hidden');
+    }
+    if (r === 'hr') {
+      const noteEl = document.getElementById('clientTableHeaderNote');
+      if (noteEl) noteEl.textContent = '(HR Masked View: Category & Territory Only)';
+    }
 
-  if (['super_admin', 'vp'].includes(r)) document.getElementById('productEditorCard').classList.remove('hidden');
+    if (['super_admin', 'vp'].includes(r)) document.getElementById('productEditorCard')?.classList.remove('hidden');
 
-  const canSeeAttendance = ['super_admin', 'vp', 'local_admin', 'hr', 'regional_manager', 'sales_manager', 'senior_sales', 'accounts_manager', 'logistics_manager'].includes(r);
-  if (canSeeAttendance) document.getElementById('navAttendance').classList.remove('hidden');
+    const canSeeAttendance = ['super_admin', 'vp', 'local_admin', 'hr', 'regional_manager', 'sales_manager', 'senior_sales', 'accounts_manager', 'logistics_manager'].includes(r);
+    if (canSeeAttendance) document.getElementById('navAttendance')?.classList.remove('hidden');
 
-  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
-    document.getElementById('navTeam').classList.remove('hidden');
-    populateAllowedRoles(r);
-  }
+    if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
+      document.getElementById('navTeam')?.classList.remove('hidden');
+      populateAllowedRoles(r);
+    }
 
-  const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
-  visibleProfiles = profiles || [];
+    const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+    visibleProfiles = profiles || [];
 
-  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) { filterReportingManagers(); renderMembers(); }
+    if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) { filterReportingManagers(); renderMembers(); }
 
-  await Promise.all([checkTodayDuty(), loadProducts(), loadParties(), loadOrders()]);
-  if (typeof renderEnhancedMyProfile === 'function') await renderEnhancedMyProfile();
-  if (isSalesOrAdmin) await loadMyLiveRoadmap();
-  if (canSeeAttendance) loadAttendanceAndRoutes();
-  if (typeof initOperationsModule === 'function') await initOperationsModule();
-  if (typeof initHrAndStockModule === 'function') await initHrAndStockModule();
-  if (typeof initAnalyticsAndAiModule === 'function') await initAnalyticsAndAiModule();
-  if (typeof initBeatAndBillingModule === 'function') await initBeatAndBillingModule();
-  if (typeof initManufacturingModule === 'function') await initManufacturingModule();
+    await Promise.all([
+      checkTodayDuty().catch(() => {}),
+      typeof loadProducts === 'function' ? loadProducts().catch(() => {}) : Promise.resolve(),
+      typeof loadParties === 'function' ? loadParties().catch(() => {}) : Promise.resolve(),
+      typeof loadOrders === 'function' ? loadOrders().catch(() => {}) : Promise.resolve()
+    ]);
 
-  if (!canSeeClients) {
-    if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
-    else showTab('products');
+    if (typeof renderEnhancedMyProfile === 'function') await renderEnhancedMyProfile().catch(() => {});
+    if (isSalesOrAdmin) await loadMyLiveRoadmap().catch(() => {});
+    if (canSeeAttendance) loadAttendanceAndRoutes().catch(() => {});
+    if (typeof initOperationsModule === 'function') await initOperationsModule().catch(() => {});
+    if (typeof initHrAndStockModule === 'function') await initHrAndStockModule().catch(() => {});
+    if (typeof initAnalyticsAndAiModule === 'function') await initAnalyticsAndAiModule().catch(() => {});
+    if (typeof initBeatAndBillingModule === 'function') await initBeatAndBillingModule().catch(() => {});
+    if (typeof initManufacturingModule === 'function') await initManufacturingModule().catch(() => {});
+
+    if (!canSeeClients) {
+      if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
+      else showTab('products');
+    }
+  } catch (err) {
+    console.error('Boot error:', err);
+    notify('Startup error: ' + err.message, true);
   }
 }
 
@@ -152,15 +168,15 @@ async function checkTodayDuty() {
   if (!statusEl) return;
   if (activeShift) {
     statusEl.textContent = '● Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Auto GPS Ping Every 3 Min)';
-    document.getElementById('btnPunchIn').classList.add('hidden');
-    document.getElementById('btnCheckpoint').classList.remove('hidden');
-    document.getElementById('btnPunchOut').classList.remove('hidden');
+    document.getElementById('btnPunchIn')?.classList.add('hidden');
+    document.getElementById('btnCheckpoint')?.classList.remove('hidden');
+    document.getElementById('btnPunchOut')?.classList.remove('hidden');
     if (!gpsAutoTimer) gpsAutoTimer = setInterval(() => recordCheckpoint('Auto Route Ping', true), 180000);
   } else {
     statusEl.textContent = 'Not punched in yet today. Capture selfie (optional) & tap Start Duty.';
-    document.getElementById('btnPunchIn').classList.remove('hidden');
-    document.getElementById('btnCheckpoint').classList.add('hidden');
-    document.getElementById('btnPunchOut').classList.add('hidden');
+    document.getElementById('btnPunchIn')?.classList.remove('hidden');
+    document.getElementById('btnCheckpoint')?.classList.add('hidden');
+    document.getElementById('btnPunchOut')?.classList.add('hidden');
     if (gpsAutoTimer) { clearInterval(gpsAutoTimer); gpsAutoTimer = null; }
   }
 }
@@ -179,7 +195,7 @@ async function loadMyLiveRoadmap(targetUserId) {
     if (mapLink) mapLink.classList.add('hidden');
     const geo = await getGeoLocation();
     if (geo.lat && geo.lng && mapFrame) {
-      mapFrame.src = 'https://' + 'google.com' + geo.lat + ',' + geo.lng + '&z=15&output=embed';
+      mapFrame.src = 'https://google.com' + geo.lat + ',' + geo.lng + '&z=15&output=embed';
     }
     return;
   }
@@ -189,19 +205,19 @@ async function loadMyLiveRoadmap(targetUserId) {
 
   const latest = points[points.length - 1];
   if (mapFrame && latest.lat && latest.lng) {
-    mapFrame.src = 'https://' + 'google.com' + latest.lat + ',' + latest.lng + '&z=15&output=embed';
+    mapFrame.src = 'https://google.com' + latest.lat + ',' + latest.lng + '&z=15&output=embed';
   }
 
   if (mapLink) {
-    mapLink.href = 'https://' + 'google.com' + points.map(p => p.lat + ',' + p.lng).join('/');
+    mapLink.href = 'https://google.com' + points.map(p => p.lat + ',' + p.lng).join('/');
     mapLink.classList.remove('hidden');
   }
 
   box.innerHTML = points.map((pt, idx) => {
-    const selfieLink = pt.selfie_url ? ' <a href="' + pt.selfie_url + '" target="_blank" style="color:#0284c7;font-weight:800;margin-left:6px;">[📷 Selfie ↗]</a>' : '';
+    const selfieLink = pt.selfie_url ? ' <button type="button" class="btn-sm btn-view" onclick="openDataUrlInNewTab(\'' + pt.selfie_url + '\', \'Field Selfie\')">📷 Selfie</button>' : '';
     return '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
       '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
-      ' <a href="https://' + 'google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + ' ↗]</a>' + selfieLink + '</div>';
+      ' <a href="https://google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + ' ↗]</a>' + selfieLink + '</div>';
   }).join('');
 }
 
@@ -266,55 +282,61 @@ async function loadAttendanceAndRoutes() {
   const shiftMap = Object.fromEntries((shifts || []).map(s => [s.user_id, s]));
   const isHr = currentProfile.role === 'hr';
 
-  document.getElementById('attendanceTable').innerHTML = visibleProfiles.filter(p => p.id !== currentProfile.id).map(s => {
+  const tbody = document.getElementById('attendanceTable');
+  if (!tbody) return;
+  tbody.innerHTML = visibleProfiles.filter(p => p.id !== currentProfile.id).map(s => {
     const avail = s.is_online && s.last_seen_at && (Date.now() - new Date(s.last_seen_at).getTime() <= 180000);
     const sh = shiftMap[s.id];
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
-    const inSelfie = sh && sh.punch_in_selfie ? ' <a href="' + sh.punch_in_selfie + '" target="_blank">[In Selfie ↗]</a>' : '';
     const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">View Live Map</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
-    return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + inSelfie + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
+    return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
   }).join('');
 }
 
 async function viewStaffLiveRoadmap(userId, staffName) {
-  showTab('sales'); document.getElementById('liveRoadmapCard').classList.remove('hidden'); notify('Showing live GPS map & route for ' + staffName); await loadMyLiveRoadmap(userId);
+  showTab('sales'); document.getElementById('liveRoadmapCard')?.classList.remove('hidden'); notify('Showing live GPS map & route for ' + staffName); await loadMyLiveRoadmap(userId);
 }
 
 function populateAllowedRoles(myRole) {
   const myRank = ROLE_META[myRole]?.rank || 0;
-  document.getElementById('mRole').innerHTML = Object.entries(ROLE_META).filter(([k, m]) => myRole === 'super_admin' || m.rank < myRank).map(([k, m]) => '<option value="' + k + '">' + m.label + '</option>').join('');
+  const sel = document.getElementById('mRole');
+  if (sel) sel.innerHTML = Object.entries(ROLE_META).filter(([k, m]) => myRole === 'super_admin' || m.rank < myRank).map(([k, m]) => '<option value="' + k + '">' + m.label + '</option>').join('');
 }
 
 function filterReportingManagers() {
-  const targetRank = ROLE_META[document.getElementById('mRole').value]?.rank || 0;
+  const mRoleEl = document.getElementById('mRole');
+  if (!mRoleEl) return;
+  const targetRank = ROLE_META[mRoleEl.value]?.rank || 0;
   const seniors = visibleProfiles.filter(p => (ROLE_META[p.role]?.rank || 0) > targetRank);
   const opts = '<option value="">-- None / Direct --</option>' +
     seniors.map(s => '<option value="' + s.id + '">' + s.full_name + ' (' + (ROLE_META[s.role]?.label || s.role) + ')</option>').join('');
-  document.getElementById('mManager').innerHTML = opts;
-  const coSel = document.getElementById('mCoManager');
-  if (coSel) coSel.innerHTML = opts;
+  if (document.getElementById('mManager')) document.getElementById('mManager').innerHTML = opts;
+  if (document.getElementById('mCoManager')) document.getElementById('mCoManager').innerHTML = opts;
 
   const partners = visibleProfiles.filter(p => ['stockist', 'channel_partner'].includes(p.role));
-  const pSel = document.getElementById('mPairedPartner');
-  if (pSel) {
-    pSel.innerHTML = '<option value="">-- No Paired Partner --</option>' +
+  if (document.getElementById('mPairedPartner')) {
+    document.getElementById('mPairedPartner').innerHTML = '<option value="">-- No Paired Partner --</option>' +
       partners.map(pt => '<option value="' + pt.id + '">' + pt.full_name + '</option>').join('');
   }
 }
 
 function renderMembers() {
+  const tbody = document.getElementById('membersTable');
+  if (!tbody) return;
   const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
-  document.getElementById('membersTable').innerHTML = visibleProfiles.map(m => {
+  tbody.innerHTML = visibleProfiles.map(m => {
     const rep1 = m.manager_id ? (nameMap[m.manager_id] || 'Senior') : 'Top Mgmt';
     const rep2 = m.secondary_manager_id ? ' + ' + (nameMap[m.secondary_manager_id] || '') : '';
     const viewBtn = '<button class="btn-sm btn-view" onclick="openEmployeeModal(\'' + m.id + '\')">360° / Promote</button>';
     const actions = m.id !== currentProfile.id
-      ? viewBtn + '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\',\'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button>'
+      ? viewBtn +
+        '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\',\'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button>' +
+        '<button class="btn-sm btn-del" onclick="manageMember(\'' + m.id + '\',\'delete\')">Quit / Del</button>'
       : viewBtn;
     return '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small></td>' +
       '<td>' + (ROLE_META[m.role]?.label || m.role) + '<br><small>Reports: ' + rep1 + rep2 + '</small></td>' +
-      '<td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Disabled') + '</span></td>' +
+      '<td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Quit / Disabled') + '</span></td>' +
       '<td>' + actions + '</td></tr>';
   }).join('');
 }
@@ -340,15 +362,19 @@ async function createMember(e) {
 }
 
 async function manageMember(id, action) {
-  if (action === 'delete' && !confirm('Remove this user?')) return;
+  if (action === 'delete' && !confirm('Mark this staff member as quit and permanently remove their login ID?')) return;
   const { error } = await sb.rpc('admin_manage_member', { target_user_id: id, action_type: action });
   if (error) notify(error.message, true);
-  else { const { data } = await sb.from('user_profiles').select('*'); visibleProfiles = data || []; renderMembers(); }
+  else { notify(action === 'delete' ? 'Employee removed from directory.' : 'Status updated.'); const { data } = await sb.from('user_profiles').select('*'); visibleProfiles = data || []; renderMembers(); }
 }
 
 (function loadSdk() {
   const s = document.createElement('script');
-  s.src = 'https://' + 'cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
+  s.src = 'https://jsdelivr.net';
   s.onload = boot;
+  s.onerror = function() {
+    var el = document.getElementById('bootDebugMsg');
+    if (el) el.innerHTML = '<span style="color:#b91c1c;font-weight:700;">Failed to load Supabase SDK. Check internet connection.</span>';
+  };
   document.head.appendChild(s);
 })();
