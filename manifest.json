@@ -1,0 +1,17 @@
+{
+  "name": "Medistore Field Force — Tamz Group",
+  "short_name": "Medistore CRM",
+  "description": "Tamz Group Field Sales, HRMS, Billing & Distributor Portal",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#022c22",
+  "theme_color": "#064e3b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
