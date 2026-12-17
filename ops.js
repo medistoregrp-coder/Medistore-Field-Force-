@@ -30,7 +30,6 @@ async function loadOperationsDesk() {
     }
   }
 
-  // 1. Accounts Table (Direct Wholesale / Distributor orders only)
   const accTbody = document.getElementById('accountsTable');
   if (accTbody) {
     const wholesaleOrders = list.filter(o => o.order_channel === 'direct_wholesale_accounts');
@@ -56,7 +55,6 @@ async function loadOperationsDesk() {
     }
   }
 
-  // 2. Logistics Table (Billed wholesale orders + retail orders ready for dispatch)
   const logTbody = document.getElementById('logisticsTable');
   if (logTbody) {
     const dispatchOrders = list.filter(o => o.accounts_status === 'billed' || o.order_channel === 'retail_via_distributor');
@@ -81,7 +79,6 @@ async function loadOperationsDesk() {
     }
   }
 
-  // 3. Distributor / Stockist Portal (Strictly their assigned retail orders)
   const distTbody = document.getElementById('distributorOrdersTable');
   if (distTbody) {
     const distOrders = list.filter(o => o.distributor_id === currentProfile.id);
