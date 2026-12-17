@@ -179,14 +179,13 @@
         </button>
       </div>
 
-      <!-- Company-Issued Credentials Only -->
       <form id="loginForm" onsubmit="handleLogin(event)">
         <div>
           <span id="portalBadge" class="portal-badge">Internal Team & Admin Access</span>
         </div>
         <div class="field">
-          <label id="emailLabel">Company Login ID (Email)</label>
-          <input id="loginEmail" type="email" required placeholder="crm@tamzgroup.in" />
+          <label id="emailLabel">Email or Mobile Number</label>
+          <input id="loginIdentifier" type="text" required placeholder="Email or 10-digit Mobile Number" />
         </div>
         <div class="field">
           <label>Company-Issued Password</label>
@@ -196,18 +195,6 @@
         <div class="footer-note">
           Credentials are issued exclusively by Tamz Group Admin / HR.
         </div>
-      </form>
-
-      <!-- Set Password Form (Shown only if Super Admin opens an invite link) -->
-      <form id="setPasswordForm" onsubmit="handleSetPassword(event)" class="hidden">
-        <div class="alert">
-          Welcome! Set your Super Admin password below to activate your account.
-        </div>
-        <div class="field">
-          <label>New Password</label>
-          <input id="newPassword" type="password" required minlength="6" placeholder="Enter strong password" />
-        </div>
-        <button type="submit" id="setPassBtn" class="btn-primary">Save Password & Enter Portal</button>
       </form>
     </div>
   </div>
@@ -238,15 +225,18 @@
         : 'Channel Partner & Stockist Portal';
       badge.className = isTeam ? 'portal-badge' : 'portal-badge partner';
 
-      document.getElementById('emailLabel').textContent = isTeam
-        ? 'Company Login ID (Email)'
-        : 'Partner / Stockist Login ID';
-      document.getElementById('loginEmail').placeholder = isTeam
-        ? 'crm@tamzgroup.in'
-        : 'stockist@partner.com';
       document.getElementById('loginBtn').textContent = isTeam
         ? 'Sign In to Team CRM'
         : 'Sign In to Partner Portal';
+    }
+
+    function normalizeLoginEmail(raw) {
+      const cleaned = raw.trim().toLowerCase();
+      if (!cleaned.includes('@')) {
+        const digits = cleaned.replace(/[^0-9]/g, '');
+        return digits + '@mobile.tamzgroup.in';
+      }
+      return cleaned;
     }
 
     function initSupabase() {
@@ -254,11 +244,7 @@
       sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
       sb.auth.onAuthStateChange((event, session) => {
-        if (event === 'PASSWORD_RECOVERY' || (window.location.hash && window.location.hash.includes('type=invite'))) {
-          document.getElementById('authTabs').classList.add('hidden');
-          document.getElementById('loginForm').classList.add('hidden');
-          document.getElementById('setPasswordForm').classList.remove('hidden');
-        } else if (event === 'SIGNED_IN' && session && !window.location.hash.includes('type=invite')) {
+        if (event === 'SIGNED_IN' && session) {
           routeUserByRole(session.user.id);
         }
       });
@@ -278,11 +264,7 @@
           return;
         }
 
-        if (data && (data.role === 'channel_partner' || data.role === 'stockist')) {
-          window.location.href = 'partner.html';
-        } else {
-          window.location.href = 'dashboard.html';
-        }
+        window.location.href = 'dashboard.html';
       } catch (err) {
         window.location.href = 'dashboard.html';
       }
@@ -303,38 +285,17 @@
       btn.disabled = true;
       btn.textContent = 'Signing in...';
 
-      const email = document.getElementById('loginEmail').value.trim();
+      const identifier = document.getElementById('loginIdentifier').value;
+      const email = normalizeLoginEmail(identifier);
       const password = document.getElementById('loginPassword').value;
 
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) {
-        showAlert(error.message, true);
+        showAlert('Invalid Email/Mobile Number or Password.', true);
         btn.disabled = false;
         btn.textContent = selectedPortal === 'team' ? 'Sign In to Team CRM' : 'Sign In to Partner Portal';
       } else if (data && data.user) {
         await routeUserByRole(data.user.id);
-      }
-    }
-
-    async function handleSetPassword(e) {
-      e.preventDefault();
-      if (!sb) return;
-      const btn = document.getElementById('setPassBtn');
-      btn.disabled = true;
-      btn.textContent = 'Saving...';
-
-      const newPassword = document.getElementById('newPassword').value;
-      const { data, error } = await sb.auth.updateUser({ password: newPassword });
-      if (error) {
-        showAlert(error.message, true);
-        btn.disabled = false;
-        btn.textContent = 'Save Password & Enter Portal';
-      } else {
-        showAlert('Password saved! Redirecting...');
-        setTimeout(() => {
-          if (data && data.user) routeUserByRole(data.user.id);
-          else window.location.href = 'dashboard.html';
-        }, 1000);
       }
     }
   </script>
