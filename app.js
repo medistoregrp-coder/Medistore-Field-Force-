@@ -28,7 +28,7 @@ function notify(msg, isError) {
 
 function showTab(tab) {
   document.getElementById('globalAlert').classList.add('hidden');
-  ['sales', 'products', 'attendance', 'ops', 'stock', 'hr', 'reports', 'team', 'profile'].forEach(t => {
+  ['sales', 'products', 'attendance', 'ops', 'stock', 'hr', 'reports', 'team', 'alerts', 'profile'].forEach(t => {
     const cap = t.charAt(0).toUpperCase() + t.slice(1);
     const el = document.getElementById('tab' + cap);
     if (el) el.classList.toggle('hidden', tab !== t);
