@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medistore Field Force — CRM & SaaS Portal</title>
+  <script>
+    ['https://' + 'tailwindcss.com', 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2'].forEach(u => {
+      document.write('<scr' + 'ipt src="' + u + '"><\/scr' + 'ipt>');
+    });
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-8">
+    <div class="text-center mb-6">
+      <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 font-bold text-xl mb-3">
+        M
+      </div>
+      <h1 class="text-2xl font-bold tracking-tight">Medistore Field Force</h1>
+      <p class="text-sm text-slate-400 mt-1">Tamz Group Sales CRM & Multi-Tenant SaaS</p>
+    </div>
+
+    <!-- Alert Banner -->
+    <div id="alertBox" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
+
+    <!-- Mode Tabs (Hidden during Invite/Password Setup) -->
+    <div id="authTabs" class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl mb-6">
+      <button id="tabLogin" onclick="switchMode('login')" class="py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white transition">
+        Team Sign In
+      </button>
+      <button id="tabSignup" onclick="switchMode('signup')" class="py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-white transition">
+        New SaaS Company
+      </button>
+    </div>
+
+    <!-- Login Form -->
+    <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+      <div>
+        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Work Email</label>
+        <input id="loginEmail" type="email" required placeholder="crm@tamzgroup.in"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Password</label>
+        <input id="loginPassword" type="password" required placeholder="••••••••"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
+      </div>
+      <button type="submit" id="loginBtn"
+        class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm transition">
+        Sign In to Workspace
+      </button>
+      <div class="text-center">
+        <button type="button" onclick="handleForgotPassword()" class="text-xs text-emerald-400 hover:underline">
+          First time / Forgot password? Send setup link
+        </button>
+      </div>
+    </form>
+
+    <!-- New SaaS Company Registration Form -->
+    <form id="signupForm" onsubmit="handleCompanySignup(event)" class="hidden space-y-4">
+      <div>
+        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Company / Organization Name</label>
+        <input id="companyName" type="text" required placeholder="e.g. Apex Pharma Distributors"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Admin Full Name</label>
+        <input id="adminName" type="text" required placeholder="Your Name"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Admin Email</label>
+        <input id="signupEmail" type="email" required placeholder="admin@company.com"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">Create Password</label>
+        <input id="signupPassword" type="password" required minlength="6" placeholder="Min 6 characters"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
+      </div>
+      <button type="submit" id="signupBtn"
+        class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm transition">
+        Create SaaS Workspace
+      </button>
+    </form>
+
+    <!-- Set Password Form (Shown automatically from Invite / Recovery links) -->
+    <form id="setPasswordForm" onsubmit="handleSetPassword(event)" class="hidden space-y-4">
+      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">
+        Welcome! Set your password below to activate your account.
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-400 uppercase mb-1">New Password</label>
+        <input id="newPassword" type="password" required minlength="6" placeholder="Enter strong password"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm" />
+      </div>
+      <button type="submit" id="setPassBtn"
+        class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm transition">
+        Save Password & Enter CRM
+      </button>
+    </form>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    function showAlert(msg, isError = false) {
+      const box = document.getElementById('alertBox');
+      box.textContent = msg;
+      box.className = `mb-4 p-3 rounded-lg text-sm ${
+        isError
+          ? 'bg-red-500/10 border border-red-500/30 text-red-300'
+          : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'
+      }`;
+      box.classList.remove('hidden');
+    }
+
+    function switchMode(mode) {
+      document.getElementById('alertBox').classList.add('hidden');
+      const isLogin = mode === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('signupForm').classList.toggle('hidden', isLogin);
+      document.getElementById('tabLogin').className = isLogin
+        ? 'py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white transition'
+        : 'py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-white transition';
+      document.getElementById('tabSignup').className = !isLogin
+        ? 'py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white transition'
+        : 'py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-white transition';
+    }
+
+    // Detect invite or password recovery tokens in URL
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' || (window.location.hash && window.location.hash.includes('type=invite'))) {
+        document.getElementById('authTabs').classList.add('hidden');
+        document.getElementById('loginForm').classList.add('hidden');
+        document.getElementById('signupForm').classList.add('hidden');
+        document.getElementById('setPasswordForm').classList.remove('hidden');
+      } else if (event === 'SIGNED_IN' && session && !window.location.hash.includes('type=invite')) {
+        window.location.href = 'dashboard.html';
+      }
+    });
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        showAlert(error.message, true);
+        btn.disabled = false;
+        btn.textContent = 'Sign In to Workspace';
+      } else {
+        window.location.href = 'dashboard.html';
+      }
+    }
+
+    async function handleForgotPassword() {
+      const email = document.getElementById('loginEmail').value.trim();
+      if (!email) {
+        showAlert('Enter your email in the Work Email box first, then click this link.', true);
+        return;
+      }
+      const { error } = await sb.auth.resetPasswordForEmail(email, {
+        redirectTo: 'https://' + 'crm.tamzgroup.in'
+      });
+      if (error) showAlert(error.message, true);
+      else showAlert('Password setup link sent! Check your inbox for ' + email);
+    }
+
+    async function handleSetPassword(e) {
+      e.preventDefault();
+      const btn = document.getElementById('setPassBtn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      const newPassword = document.getElementById('newPassword').value;
+      const { error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) {
+        showAlert(error.message, true);
+        btn.disabled = false;
+        btn.textContent = 'Save Password & Enter CRM';
+      } else {
+        showAlert('Password saved! Redirecting to dashboard...');
+        setTimeout(() => { window.location.href = 'dashboard.html'; }, 1000);
+      }
+    }
+
+    async function handleCompanySignup(e) {
+      e.preventDefault();
+      const btn = document.getElementById('signupBtn');
+      btn.disabled = true;
+      btn.textContent = 'Creating Workspace...';
+
+      const companyName = document.getElementById('companyName').value.trim();
+      const fullName = document.getElementById('adminName').value.trim();
+      const email = document.getElementById('signupEmail').value.trim();
+      const password = document.getElementById('signupPassword').value;
+
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { company_name: companyName, full_name: fullName }
+        }
+      });
+
+      if (error) {
+        showAlert(error.message, true);
+      } else {
+        showAlert('Workspace created! Check your email to confirm your account.');
+        document.getElementById('signupForm').reset();
+      }
+      btn.disabled = false;
+      btn.textContent = 'Create SaaS Workspace';
+    }
+  </script>
+</body>
+</html>
