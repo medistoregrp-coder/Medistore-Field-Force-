@@ -1,3 +1,69 @@
+let leafletMap = null;
+let leafletLayerGroup = null;
+
+function ensureLeafletMap(lat, lng) {
+  const container = document.getElementById('realInteractiveMap');
+  if (!container || typeof L === 'undefined') return null;
+
+  const centerLat = lat || 26.7271; // Default: Siliguri HQ
+  const centerLng = lng || 88.3953;
+
+  if (!leafletMap) {
+    leafletMap = L.map('realInteractiveMap').setView([centerLat, centerLng], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(leafletMap);
+    leafletLayerGroup = L.layerGroup().addTo(leafletMap);
+  }
+  setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 200);
+  return leafletMap;
+}
+
+function plotClientsIntoLayer(boundsList) {
+  if (!leafletLayerGroup) return;
+  const geoClients = (allParties || []).filter(p => p.lat && p.lng && currentProfile.role !== 'hr');
+  geoClients.forEach(p => {
+    const cLat = Number(p.lat);
+    const cLng = Number(p.lng);
+    if (isNaN(cLat) || isNaN(cLng)) return;
+
+    const marker = L.circleMarker([cLat, cLng], {
+      radius: 8,
+      fillColor: p.business_type === 'distributor' || p.business_type === 'wholesale' ? '#d97706' : '#059669',
+      color: '#ffffff',
+      weight: 2,
+      opacity: 1,
+      fillOpacity: 0.92
+    }).addTo(leafletLayerGroup);
+
+    const gUrl = 'https://google.com' + cLat + ',' + cLng;
+    marker.bindPopup(
+      '<strong>🏪 ' + p.shop_name + '</strong> (' + p.business_type.toUpperCase() + ')<br>' +
+      'Owner: ' + p.owner_name + ' • ' + p.phone + '<br>' +
+      'Visit Status: <strong>' + (p.last_visit_outcome || 'Not Visited') + '</strong><br>' +
+      '<a href="' + gUrl + '" target="_blank" style="color:#059669;font-weight:700;">Open in Google Maps ↗</a>'
+    );
+    boundsList.push([cLat, cLng]);
+  });
+}
+
+function plotAllClientsOnRealMap() {
+  const map = ensureLeafletMap();
+  if (!map || !leafletLayerGroup) return;
+  leafletLayerGroup.clearLayers();
+  const bounds = [];
+  plotClientsIntoLayer(bounds);
+
+  const box = document.getElementById('liveRoadmapTimeline');
+  if (bounds.length === 0) {
+    if (box) box.innerHTML = 'No clients have GPS coordinates saved yet. Add a client with Location enabled or punch in to plot pins.';
+    return;
+  }
+  map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
+  if (box) box.innerHTML = '<strong>Showing ' + bounds.length + ' Geo-Tagged Client / Retailer / Distributor Pins on Map.</strong> Click any pin for details.';
+}
+
 async function checkTodayDuty() {
   const today = new Date().toISOString().split('T')[0];
   const { data } = await sb.from('attendance_shifts').select('*').eq('user_id', currentProfile.id).eq('shift_date', today).order('punch_in_at', { ascending: false }).limit(1);
@@ -21,42 +87,86 @@ async function checkTodayDuty() {
 }
 
 async function loadMyLiveRoadmap(targetUserId) {
-  const uid = targetUserId || currentProfile.id;
+  const staffSel = document.getElementById('mapStaffSelector');
+  if (staffSel && staffSel.options.length <= 1 && visibleProfiles.length > 0) {
+    staffSel.innerHTML = '<option value="' + currentProfile.id + '">My Live Route + Clients</option>' +
+      visibleProfiles.filter(u => u.id !== currentProfile.id).map(u =>
+        '<option value="' + u.id + '">👤 ' + u.full_name + ' (' + (ROLE_META[u.role]?.label || u.role) + ')</option>'
+      ).join('');
+  }
+
+  const uid = (targetUserId && targetUserId !== '') ? targetUserId : currentProfile.id;
+  if (staffSel && staffSel.value !== uid) staffSel.value = uid;
+
   const today = new Date().toISOString().split('T')[0];
   const { data: shifts } = await sb.from('attendance_shifts').select('id').eq('user_id', uid).eq('shift_date', today);
   const box = document.getElementById('liveRoadmapTimeline');
-  const mapFrame = document.getElementById('liveGpsIframe');
   const mapLink = document.getElementById('fullRouteMapLink');
-  if (!box) return;
+
+  const map = ensureLeafletMap();
+  if (leafletLayerGroup) leafletLayerGroup.clearLayers();
+  const bounds = [];
+
+  // Always plot geo-tagged clients/retailers on the map
+  plotClientsIntoLayer(bounds);
 
   if (!shifts || shifts.length === 0) {
-    box.innerHTML = 'No punch-in recorded today yet.';
-    if (mapLink) mapLink.classList.add('hidden');
     const geo = await getGeoLocation();
-    if (geo.lat && geo.lng && mapFrame) {
-      mapFrame.src = 'https://google.com' + geo.lat + ',' + geo.lng + '&z=15&output=embed';
+    if (geo.lat && geo.lng && map && leafletLayerGroup) {
+      L.marker([geo.lat, geo.lng]).addTo(leafletLayerGroup).bindPopup('<strong>📍 Your Current Live GPS Position</strong>').openPopup();
+      bounds.push([geo.lat, geo.lng]);
     }
+    if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 15 });
+    if (box) box.innerHTML = 'No duty punch-in recorded today yet for this user. Showing current GPS & ' + (allParties || []).filter(p => p.lat && p.lng).length + ' geo-tagged client pins.';
+    if (mapLink) mapLink.classList.add('hidden');
     return;
   }
 
   const { data: points } = await sb.from('route_breadcrumbs').select('*').in('shift_id', shifts.map(s => s.id)).order('recorded_at', { ascending: true });
-  if (!points || points.length === 0) { box.innerHTML = 'Duty started — waiting for GPS checkpoints.'; return; }
-
-  const latest = points[points.length - 1];
-  if (mapFrame && latest.lat && latest.lng) {
-    mapFrame.src = 'https://google.com' + latest.lat + ',' + latest.lng + '&z=15&output=embed';
+  if (!points || points.length === 0) {
+    if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 15 });
+    if (box) box.innerHTML = 'Duty started — waiting for GPS checkpoints.';
+    return;
   }
-  if (mapLink) {
-    mapLink.href = 'https://google.com' + points.map(p => p.lat + ',' + p.lng).join('/');
+
+  const routeLatLngs = [];
+  points.forEach((pt, idx) => {
+    const pLat = Number(pt.lat);
+    const pLng = Number(pt.lng);
+    if (isNaN(pLat) || isNaN(pLng)) return;
+    routeLatLngs.push([pLat, pLng]);
+    bounds.push([pLat, pLng]);
+
+    if (leafletLayerGroup) {
+      const isLast = idx === points.length - 1;
+      const m = L.marker([pLat, pLng]).addTo(leafletLayerGroup);
+      m.bindPopup(
+        '<strong>' + (isLast ? '🔵 LIVE POSITION: ' : 'Stop #' + (idx + 1) + ': ') + (pt.label || 'GPS Stop') + '</strong><br>' +
+        'Time: ' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' })
+      );
+      if (isLast) m.openPopup();
+    }
+  });
+
+  if (routeLatLngs.length > 1 && leafletLayerGroup) {
+    L.polyline(routeLatLngs, { color: '#2563eb', weight: 4, opacity: 0.85 }).addTo(leafletLayerGroup);
+  }
+  if (map && bounds.length > 0) map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
+
+  if (mapLink && routeLatLngs.length > 0) {
+    mapLink.href = 'https://google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
     mapLink.classList.remove('hidden');
   }
 
-  box.innerHTML = points.map((pt, idx) => {
-    const selfieLink = pt.selfie_url ? ' <button type="button" class="btn-sm btn-view" onclick="openDataUrlInNewTab(\'' + pt.selfie_url + '\', \'Field Selfie\')">📷 Selfie</button>' : '';
-    return '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
-      '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
-      ' <a href="https://google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + ' ↗]</a>' + selfieLink + '</div>';
-  }).join('');
+  if (box) {
+    box.innerHTML = points.map((pt, idx) => {
+      const selfieLink = pt.selfie_url ? ' <button type="button" class="btn-sm btn-view" onclick="openDataUrlInNewTab(\'' + pt.selfie_url + '\', \'Field Selfie\')">📷 Selfie</button>' : '';
+      const gPin = 'https://google.com' + pt.lat + ',' + pt.lng;
+      return '<div style="padding:7px 10px;border-left:3px solid #2563eb;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
+        '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
+        ' <a href="' + gPin + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + ' ↗]</a>' + selfieLink + '</div>';
+    }).join('');
+  }
 }
 
 async function punchInDuty() {
@@ -90,7 +200,7 @@ async function recordCheckpoint(label, isSilent) {
   if (!isSilent) {
     pendingFieldSelfie = null;
     if (document.getElementById('visitStopNote')) document.getElementById('visitStopNote').value = '';
-    notify('Visit geo-tag & selfie recorded!');
+    notify('Visit geo-tag & selfie recorded on map!');
   }
   await loadMyLiveRoadmap();
 }
@@ -133,7 +243,10 @@ async function loadAttendanceAndRoutes() {
 }
 
 async function viewStaffLiveRoadmap(userId, staffName) {
-  showTab('sales'); document.getElementById('liveRoadmapCard')?.classList.remove('hidden'); notify('Showing live GPS map & route for ' + staffName); await loadMyLiveRoadmap(userId);
+  showTab('sales');
+  document.getElementById('liveRoadmapCard')?.classList.remove('hidden');
+  notify('Showing live GPS map & route for ' + staffName);
+  await loadMyLiveRoadmap(userId);
 }
 
 function populateAllowedRoles(myRole) {
