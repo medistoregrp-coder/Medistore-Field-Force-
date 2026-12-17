@@ -19,27 +19,31 @@
       </div>
     </div>
     <div class="user-bar">
+      <button onclick="showTab('alerts')" class="btn-refresh" style="background:#065f46;color:#fff;border-color:#34d399;">
+        🔔 Alerts (<span id="notifCountBadge">0</span>)
+      </button>
       <span id="roleBadge" class="role-pill">...</span>
       <button onclick="logout()" class="btn-logout">Sign Out</button>
     </div>
   </div>
 
   <div class="nav">
-    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Clients & Hand Bills</button>
+    <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Clients & Cart</button>
     <button id="navProducts" class="nav-btn" onclick="showTab('products')">2. Product Catalog (JPG/PDF)</button>
     <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Live GPS Roadmap & Team</button>
     <button id="navOps" class="nav-btn hidden" onclick="showTab('ops')">4. Medistore GST Billing & Logistics</button>
-    <button id="navStock" class="nav-btn hidden" onclick="showTab('stock')">5. Stock Inventory</button>
+    <button id="navStock" class="nav-btn hidden" onclick="showTab('stock')">5. Batch & Expiry Stock (FEFO)</button>
     <button id="navHr" class="nav-btn hidden" onclick="showTab('hr')">6. HR Leave, Salary & TA/DA</button>
     <button id="navReports" class="nav-btn hidden" onclick="showTab('reports')">7. Targets, Beat Plan & AI Manager</button>
-    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">8. Manage IDs</button>
+    <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">8. Manage IDs & Audit</button>
+    <button id="navAlerts" class="nav-btn" onclick="showTab('alerts')">🔔 Notifications</button>
     <button id="navProfile" class="nav-btn" onclick="showTab('profile')">My Profile</button>
   </div>
 
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
-    <!-- TAB 1: FIELD DUTY, BEAT PLAN, FILTERABLE CLIENTS & HAND/FIELD BILLS -->
+    <!-- TAB 1: FIELD DUTY, BEAT PLAN, FILTERABLE CLIENTS & MULTI-ITEM ORDER CART -->
     <div id="tabSales">
       <div id="dutyBanner" class="duty-banner">
         <div>
@@ -124,20 +128,31 @@
         </div>
 
         <div class="card" id="orderFormCard">
-          <h2>Book Order & Issue Hand Bill (Field / Manager)</h2>
+          <h2>Multi-Item Order Cart & Hand Bill</h2>
           <form onsubmit="submitOrder(event)">
             <div class="field"><label>Select Client</label><select id="oParty" required onchange="updateOrderRate()"></select></div>
             <div class="row-2">
-              <div class="field"><label>Select Product</label><select id="oProduct" required onchange="updateOrderRate()"></select></div>
-              <div class="field"><label>Quantity</label><input id="oQty" type="number" min="1" value="1" required onchange="updateOrderRate()" /></div>
-            </div>
-            <div class="field">
-              <label>Hand / Field Slip No. (Optional)</label>
-              <input id="oHandBill" type="text" placeholder="e.g. HB-1024" />
+              <div class="field"><label>Select Product</label><select id="oProduct" onchange="updateOrderRate()"></select></div>
+              <div class="field"><label>Quantity</label><input id="oQty" type="number" min="1" value="1" onchange="updateOrderRate()" /></div>
             </div>
             <div id="orderRoutingPreview" class="alert" style="font-size:12px;">Select a client and product to see pricing.</div>
-            <div class="field"><label>Order Notes</label><input id="oNotes" type="text" /></div>
-            <button type="submit" class="btn-primary">Confirm Order & Hand Slip</button>
+            <div style="margin-bottom:12px;">
+              <button type="button" onclick="addItemToOrderCart()" class="btn-checkpoint" style="width:100%;">+ Add Item to Order Cart</button>
+            </div>
+
+            <div style="overflow-x:auto;margin-bottom:12px;border:1.5px solid #cbd5e1;border-radius:8px;">
+              <table>
+                <thead><tr><th>Product</th><th>Qty</th><th>Subtotal</th><th>Remove</th></tr></thead>
+                <tbody id="orderCartTable"><tr><td colspan="4">Cart empty — add multiple items or submit single item directly.</td></tr></tbody>
+                <tfoot><tr><th colspan="2">Cart Grand Total</th><th colspan="2" id="orderCartGrandTotal">₹0.00</th></tr></tfoot>
+              </table>
+            </div>
+
+            <div class="row-2">
+              <div class="field"><label>Hand / Field Slip No.</label><input id="oHandBill" type="text" placeholder="e.g. HB-1024" /></div>
+              <div class="field"><label>Order Notes</label><input id="oNotes" type="text" /></div>
+            </div>
+            <button type="submit" class="btn-primary">Confirm Multi-Item Order</button>
           </form>
 
           <h2 style="margin-top:20px;">Recent Orders & Printable Invoices</h2>
@@ -210,7 +225,7 @@
         <h2>Product Catalog & Brochures</h2>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Sector</th><th>Product</th><th>Rates (MRP / Ret / Dist)</th><th>Catalog</th><th>Action</th></tr></thead>
+            <thead><tr><th>Sector & HSN</th><th>Product</th><th>Rates (MRP / Ret / Dist)</th><th>Catalog</th><th>Action</th></tr></thead>
             <tbody id="productsTable"></tbody>
           </table>
         </div>
@@ -281,10 +296,10 @@
       </div>
     </div>
 
-    <!-- TAB 5: STOCK INVENTORY -->
+    <!-- TAB 5: BATCH & EXPIRY STOCK INVENTORY (FEFO) -->
     <div id="tabStock" class="grid-2 hidden">
       <div class="card" id="masterStockCard">
-        <h2>Update Stock Inventory</h2>
+        <h2>Update Batch & Expiry Stock (FEFO)</h2>
         <form onsubmit="updateStockQty(event)">
           <div class="field"><label>Select Product</label><select id="stProduct" required></select></div>
           <div id="vpStockBucketRow" class="row-2 hidden">
@@ -298,15 +313,19 @@
             </div>
             <div class="field"><label>Partner (If Partner Bucket)</label><select id="stPartner"></select></div>
           </div>
+          <div class="row-2">
+            <div class="field"><label>Batch Number *</label><input id="stBatch" type="text" required placeholder="e.g. B-2026A" /></div>
+            <div class="field"><label>Expiry Date</label><input id="stExpiry" type="date" /></div>
+          </div>
           <div class="field"><label>Available Quantity</label><input id="stQty" type="number" min="0" required /></div>
-          <button type="submit" class="btn-primary">Save Stock Count</button>
+          <button type="submit" class="btn-primary">Save Batch Stock</button>
         </form>
       </div>
       <div class="card">
-        <h2>Permitted Stock Ledger</h2>
+        <h2>FEFO Stock Ledger (Sorted by Earliest Expiry First)</h2>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Product</th><th>Stock Location / Owner</th><th>Available Qty</th></tr></thead>
+            <thead><tr><th>Product & Batch</th><th>Location / Owner</th><th>Expiry Alert</th><th>Qty</th></tr></thead>
             <tbody id="stockTable"></tbody>
           </table>
         </div>
@@ -397,7 +416,6 @@
         <div id="aiReportOutput"></div>
       </div>
 
-      <!-- WEEKLY BEAT PLAN SCHEDULER -->
       <div class="grid-2">
         <div class="card hidden" id="beatAssignCard">
           <h2>Assign Weekly Beat Plan (Monday–Saturday)</h2>
@@ -432,7 +450,6 @@
         </div>
       </div>
 
-      <!-- SALES TARGETS & INCENTIVE CALCULATOR -->
       <div class="grid-2">
         <div class="card hidden" id="setTargetCard">
           <h2>Set Junior Sales Target & Scheme (Hierarchy Enforced)</h2>
@@ -461,7 +478,6 @@
         </div>
       </div>
 
-      <!-- RETURNS, EXPIRY & DAMAGE CLAIMS -->
       <div class="grid-2">
         <div class="card hidden" id="submitReturnCard">
           <h2>Log Expiry / Damage Claim (Wholesaler, Distributor & Stockist Only)</h2>
@@ -492,44 +508,74 @@
       </div>
     </div>
 
-    <!-- TAB 8: CREATE & MANAGE IDS -->
-    <div id="tabTeam" class="grid-2 hidden">
-      <div class="card">
-        <h2>Issue New Staff / Distributor Login ID</h2>
-        <form onsubmit="createMember(event)">
-          <div class="field"><label>Full Name / Distributor Firm *</label><input id="mName" type="text" required /></div>
-          <div class="row-2">
-            <div class="field"><label>Employee / Partner Code</label><input id="mCode" type="text" /></div>
-            <div class="field"><label>Territory / HQ</label><input id="mTerritory" type="text" /></div>
-          </div>
-          <div class="row-2">
-            <div class="field"><label>Login ID (Email or Mobile) *</label><input id="mLoginId" type="text" required /></div>
-            <div class="field"><label>Company Password *</label><input id="mPass" type="text" required minlength="6" /></div>
-          </div>
-          <div class="row-2">
-            <div class="field"><label>Role</label><select id="mRole" onchange="filterReportingManagers()"></select></div>
-            <div class="field"><label>Reporting Senior</label><select id="mManager"></select></div>
-          </div>
-          <button type="submit" id="createMemberBtn" class="btn-primary">Create ID & Activate Now</button>
-        </form>
-      </div>
-      <div class="card">
-        <h2>Managed Directory</h2>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead><tr><th>Name & ID</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody id="membersTable"></tbody>
-          </table>
+    <!-- TAB 8: CREATE & MANAGE IDS + SECURITY AUDIT & BACKUP GUIDE -->
+    <div id="tabTeam" class="hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Issue New Staff / Distributor Login ID</h2>
+          <form onsubmit="createMember(event)">
+            <div class="field"><label>Full Name / Distributor Firm *</label><input id="mName" type="text" required /></div>
+            <div class="row-2">
+              <div class="field"><label>Employee / Partner Code</label><input id="mCode" type="text" /></div>
+              <div class="field"><label>Territory / HQ</label><input id="mTerritory" type="text" /></div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>Login ID (Email or Mobile) *</label><input id="mLoginId" type="text" required /></div>
+              <div class="field"><label>Company Password *</label><input id="mPass" type="text" required minlength="6" /></div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>Role</label><select id="mRole" onchange="filterReportingManagers()"></select></div>
+              <div class="field"><label>Reporting Senior</label><select id="mManager"></select></div>
+            </div>
+            <button type="submit" id="createMemberBtn" class="btn-primary">Create ID & Activate Now</button>
+          </form>
         </div>
+        <div class="card">
+          <h2>Managed Directory</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Name & ID</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="membersTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Production Security Audit & Daily Backup Routine (Super Admin Checklist)</h2>
+        <ul style="font-size:13px;line-height:1.7;color:#334155;">
+          <li><strong>RLS Hierarchy Verified:</strong> Juniors cannot query senior profiles, Salary, or TA/DA claims; HR sees attendance/leaves only; Distributors see only their assigned retail outlets.</li>
+          <li><strong>Weekly CSV Snapshot:</strong> Super Admin should export the Client Master CSV every Saturday from Tab 1 as an offline archive.</li>
+          <li><strong>Supabase Automated Backups:</strong> In your Supabase Dashboard under <em>Database → Backups</em>, verify daily automated snapshots are active.</li>
+        </ul>
       </div>
     </div>
 
-    <!-- TAB 9: MY PROFILE -->
+    <!-- TAB 9: IN-APP NOTIFICATION BELL & BROADCASTS -->
+    <div id="tabAlerts" class="grid-2 hidden">
+      <div class="card hidden" id="broadcastCard">
+        <h2>Send Company-Wide Broadcast Alert</h2>
+        <form onsubmit="sendBroadcastAlert(event)">
+          <div class="field"><label>Alert Headline *</label><input id="bcTitle" type="text" required placeholder="e.g. New Monsoon Scheme Live / Stock Dispatch Cutoff" /></div>
+          <div class="field"><label>Message *</label><textarea id="bcBody" rows="3" required></textarea></div>
+          <button type="submit" class="btn-primary">Broadcast to All Staff & Partners</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Notification Feed</h2>
+          <button class="btn-refresh" onclick="markAllNotificationsRead()">✓ Mark All Read</button>
+        </div>
+        <div id="notifListBox">Loading alerts...</div>
+      </div>
+    </div>
+
+    <!-- TAB 10: MY PROFILE & PWA INSTALL -->
     <div id="tabProfile" class="card hidden">
       <h2>My Profile & Mobile App Install Guide</h2>
       <div id="myProfileSummary" class="meta-grid"></div>
       <div class="alert">
-        <strong>Install as Mobile App (Android & iPhone):</strong> Open <strong>crm.tamzgroup.in</strong> in Chrome (Android) or Safari (iPhone), tap the browser menu (⋮ or Share), and choose <strong>"Add to Home Screen"</strong> to install Medistore Field Force as a full-screen app icon.
+        <strong>Install as Mobile App (Android & iPhone):</strong> Open <strong>crm.tamzgroup.in</strong> in Chrome (Android) or Safari (iPhone), tap the browser menu (⋮ or Share), and choose <strong>"Add to Home Screen"</strong> to install Medistore Field Force with its custom app icon and offline cache.
       </div>
     </div>
   </div>
@@ -567,5 +613,10 @@
   <script src="beat_billing.js"></script>
   <script src="catalog_orders.js"></script>
   <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+    }
+  </script>
 </body>
 </html>
