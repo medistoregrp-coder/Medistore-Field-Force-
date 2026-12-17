@@ -1,14 +1,6 @@
 const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
-let sb = null;
-let currentProfile = null;
-let visibleProfiles = [];
-let allParties = [];
-let allProducts = [];
-let activeShift = null;
-let selectedPartyForModal = null;
-let pendingCatalogDataUrl = null;
-let pendingCatalogType = null;
+let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
 
 const ROLE_META = {
   super_admin: { label: 'Super Admin', rank: 100 },
@@ -37,9 +29,10 @@ function notify(msg, isError) {
 function showTab(tab) {
   document.getElementById('globalAlert').classList.add('hidden');
   ['sales', 'products', 'attendance', 'ops', 'stock', 'hr', 'reports', 'team', 'profile'].forEach(t => {
-    const el = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+    const cap = t.charAt(0).toUpperCase() + t.slice(1);
+    const el = document.getElementById('tab' + cap);
     if (el) el.classList.toggle('hidden', tab !== t);
-    const nav = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
+    const nav = document.getElementById('nav' + cap);
     if (nav) nav.classList.toggle('active', tab === t);
   });
 }
@@ -61,10 +54,7 @@ function toggleWholesaleFields() {
 }
 
 async function logout() {
-  if (sb) {
-    try { await sb.rpc('update_presence', { status_event: 'logout' }); } catch (e) {}
-    await sb.auth.signOut();
-  }
+  if (sb) { try { await sb.rpc('update_presence', { status_event: 'logout' }); } catch (e) {} await sb.auth.signOut(); }
   window.location.href = 'index.html';
 }
 
@@ -110,10 +100,7 @@ async function boot() {
   const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
   visibleProfiles = profiles || [];
 
-  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(profile.role)) {
-    filterReportingManagers();
-    renderMembers();
-  }
+  if (['super_admin', 'vp', 'local_admin', 'hr'].includes(profile.role)) { filterReportingManagers(); renderMembers(); }
 
   await Promise.all([checkTodayDuty(), loadProducts(), loadParties(), loadOrders()]);
   if (isSalesOrAdmin) await loadMyLiveRoadmap();
@@ -121,6 +108,7 @@ async function boot() {
   if (typeof initOperationsModule === 'function') await initOperationsModule();
   if (typeof initHrAndStockModule === 'function') await initHrAndStockModule();
   if (typeof initAnalyticsAndAiModule === 'function') await initAnalyticsAndAiModule();
+  if (typeof initBeatAndBillingModule === 'function') await initBeatAndBillingModule();
 }
 
 async function checkTodayDuty() {
@@ -128,15 +116,13 @@ async function checkTodayDuty() {
   const { data } = await sb.from('attendance_shifts').select('*').eq('user_id', currentProfile.id).eq('shift_date', today).order('punch_in_at', { ascending: false }).limit(1);
   activeShift = (data && data.length > 0 && data[0].status === 'active') ? data[0] : null;
   const statusEl = document.getElementById('dutyStatusText');
-
   if (activeShift) {
-    const t = new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
-    statusEl.textContent = '● Duty Active since ' + t + ' (Live GPS Roadmap Active)';
+    statusEl.textContent = '● Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
     document.getElementById('btnPunchIn').classList.add('hidden');
     document.getElementById('btnCheckpoint').classList.remove('hidden');
     document.getElementById('btnPunchOut').classList.remove('hidden');
   } else {
-    statusEl.textContent = 'Not punched in yet today. Tap Start Duty to begin GPS route tracking.';
+    statusEl.textContent = 'Not punched in yet today.';
     document.getElementById('btnPunchIn').classList.remove('hidden');
     document.getElementById('btnCheckpoint').classList.add('hidden');
     document.getElementById('btnPunchOut').classList.add('hidden');
@@ -149,42 +135,27 @@ async function loadMyLiveRoadmap(targetUserId) {
   const { data: shifts } = await sb.from('attendance_shifts').select('id').eq('user_id', uid).eq('shift_date', today);
   const box = document.getElementById('liveRoadmapTimeline');
   const mapLink = document.getElementById('fullRouteMapLink');
-
-  if (!shifts || shifts.length === 0) {
-    box.innerHTML = 'No punch-in recorded today yet.';
-    mapLink.classList.add('hidden');
-    return;
-  }
+  if (!shifts || shifts.length === 0) { box.innerHTML = 'No punch-in recorded today yet.'; mapLink.classList.add('hidden'); return; }
 
   const { data: points } = await sb.from('route_breadcrumbs').select('*').in('shift_id', shifts.map(s => s.id)).order('recorded_at', { ascending: true });
   if (!points || points.length === 0) { box.innerHTML = 'Duty started — waiting for GPS checkpoints.'; return; }
 
-  const coords = points.map(p => p.lat + ',' + p.lng);
-  mapLink.href = 'https://' + 'google.com' + coords.join('/');
+  mapLink.href = 'https://' + 'google.com' + points.map(p => p.lat + ',' + p.lng).join('/');
   mapLink.classList.remove('hidden');
-
-  box.innerHTML = points.map((pt, idx) => {
-    const timeStr = new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
-    const pinUrl = 'https://' + 'google.com' + pt.lat + ',' + pt.lng;
-    return '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
-      '<strong>Stop #' + (idx + 1) + ' (' + timeStr + '):</strong> ' + (pt.label || 'GPS Point') +
-      ' <a href="' + pinUrl + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + ' ↗]</a></div>';
-  }).join('');
+  box.innerHTML = points.map((pt, idx) =>
+    '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
+    '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
+    ' <a href="https://' + 'google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + ' ↗]</a></div>'
+  ).join('');
 }
 
 async function punchInDuty() {
   const geo = await getGeoLocation();
-  const { data, error } = await sb.from('attendance_shifts').insert({
-    company_id: currentProfile.company_id, user_id: currentProfile.id, punch_in_lat: geo.lat, punch_in_lng: geo.lng, status: 'active'
-  }).select().single();
+  const { data, error } = await sb.from('attendance_shifts').insert({ company_id: currentProfile.company_id, user_id: currentProfile.id, punch_in_lat: geo.lat, punch_in_lng: geo.lng, status: 'active' }).select().single();
   if (error) { notify(error.message, true); return; }
   activeShift = data;
-  if (geo.lat && geo.lng) {
-    await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: 'Duty Punch-In Start' });
-  }
-  notify('Duty started & GPS geo-tag recorded!');
-  await checkTodayDuty();
-  await loadMyLiveRoadmap();
+  if (geo.lat && geo.lng) await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: 'Duty Punch-In Start' });
+  notify('Duty started!'); await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
 async function recordCheckpoint(label) {
@@ -192,17 +163,14 @@ async function recordCheckpoint(label) {
   const geo = await getGeoLocation();
   if (!geo.lat || !geo.lng) { notify('Enable GPS permission on your phone.', true); return; }
   await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: label });
-  notify('GPS Checkpoint added!');
-  await loadMyLiveRoadmap();
+  notify('GPS Checkpoint added!'); await loadMyLiveRoadmap();
 }
 
 async function punchOutDuty() {
   if (!activeShift) return;
   const geo = await getGeoLocation();
   await sb.from('attendance_shifts').update({ punch_out_at: new Date().toISOString(), punch_out_lat: geo.lat, punch_out_lng: geo.lng, status: 'completed' }).eq('id', activeShift.id);
-  notify('Duty completed!');
-  await checkTodayDuty();
-  await loadMyLiveRoadmap();
+  notify('Duty completed!'); await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
 async function loadAttendanceAndRoutes() {
@@ -212,72 +180,50 @@ async function loadAttendanceAndRoutes() {
   const { data: shifts } = await sb.from('attendance_shifts').select('*').eq('shift_date', today);
   const shiftMap = Object.fromEntries((shifts || []).map(s => [s.user_id, s]));
   const isHr = currentProfile.role === 'hr';
-  const staff = visibleProfiles.filter(p => p.id !== currentProfile.id);
 
-  document.getElementById('attendanceTable').innerHTML = staff.map(s => {
+  document.getElementById('attendanceTable').innerHTML = visibleProfiles.filter(p => p.id !== currentProfile.id).map(s => {
     const avail = s.is_online && s.last_seen_at && (Date.now() - new Date(s.last_seen_at).getTime() <= 180000);
     const sh = shiftMap[s.id];
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
-    const roadmapBtn = (!isHr && sh)
-      ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\', \'' + s.full_name.replace(/'/g, '') + '\')">Load Live Roadmap</button>'
-      : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty Today') + '</small>';
-    return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + ' | Out: ' + outTime + '</td><td>' + roadmapBtn + '</td></tr>';
+    const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Load Live Roadmap</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
+    return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
   }).join('');
 }
 
 async function viewStaffLiveRoadmap(userId, staffName) {
-  showTab('sales');
-  document.getElementById('liveRoadmapCard').classList.remove('hidden');
-  notify('Showing live GPS roadmap for ' + staffName);
-  await loadMyLiveRoadmap(userId);
+  showTab('sales'); document.getElementById('liveRoadmapCard').classList.remove('hidden'); notify('Showing live GPS roadmap for ' + staffName); await loadMyLiveRoadmap(userId);
 }
 
 function populateAllowedRoles(myRole) {
   const myRank = ROLE_META[myRole]?.rank || 0;
-  const allowed = Object.entries(ROLE_META).filter(([k, m]) => myRole === 'super_admin' || m.rank < myRank);
-  document.getElementById('mRole').innerHTML = allowed.map(([k, m]) => '<option value="' + k + '">' + m.label + '</option>').join('');
+  document.getElementById('mRole').innerHTML = Object.entries(ROLE_META).filter(([k, m]) => myRole === 'super_admin' || m.rank < myRank).map(([k, m]) => '<option value="' + k + '">' + m.label + '</option>').join('');
 }
 
 function filterReportingManagers() {
   const targetRank = ROLE_META[document.getElementById('mRole').value]?.rank || 0;
-  const seniors = visibleProfiles.filter(p => (ROLE_META[p.role]?.rank || 0) > targetRank);
   document.getElementById('mManager').innerHTML = '<option value="">-- Direct / Default Higher Authority --</option>' +
-    seniors.map(s => '<option value="' + s.id + '">' + s.full_name + ' (' + (ROLE_META[s.role]?.label || s.role) + ')</option>').join('');
+    visibleProfiles.filter(p => (ROLE_META[p.role]?.rank || 0) > targetRank).map(s => '<option value="' + s.id + '">' + s.full_name + ' (' + (ROLE_META[s.role]?.label || s.role) + ')</option>').join('');
 }
 
 function renderMembers() {
-  document.getElementById('membersTable').innerHTML = visibleProfiles.map(m => {
-    const actions = m.id !== currentProfile.id
-      ? '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\', \'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button>' +
-        '<button class="btn-sm btn-del" onclick="manageMember(\'' + m.id + '\', \'delete\')">Remove</button>'
-      : '<small>You</small>';
-    return '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small></td><td>' + (ROLE_META[m.role]?.label || m.role) + '</td><td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Disabled') + '</span></td><td>' + actions + '</td></tr>';
-  }).join('');
+  document.getElementById('membersTable').innerHTML = visibleProfiles.map(m =>
+    '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small></td><td>' + (ROLE_META[m.role]?.label || m.role) + '</td><td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Disabled') + '</span></td><td>' +
+    (m.id !== currentProfile.id ? '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\',\'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button><button class="btn-sm btn-del" onclick="manageMember(\'' + m.id + '\',\'delete\')">Remove</button>' : '<small>You</small>') + '</td></tr>'
+  ).join('');
 }
 
 async function createMember(e) {
   e.preventDefault();
-  const btn = document.getElementById('createMemberBtn');
-  btn.disabled = true;
+  const btn = document.getElementById('createMemberBtn'); btn.disabled = true;
   const { error } = await sb.rpc('admin_create_member', {
-    new_login_id: document.getElementById('mLoginId').value.trim(),
-    new_password: document.getElementById('mPass').value,
-    new_full_name: document.getElementById('mName').value.trim(),
-    new_role: document.getElementById('mRole').value,
-    new_phone: null,
-    assign_manager_id: document.getElementById('mManager').value || null,
-    new_territory: document.getElementById('mTerritory').value.trim() || null,
-    new_emp_code: document.getElementById('mCode').value.trim() || null
+    new_login_id: document.getElementById('mLoginId').value.trim(), new_password: document.getElementById('mPass').value,
+    new_full_name: document.getElementById('mName').value.trim(), new_role: document.getElementById('mRole').value,
+    new_phone: null, assign_manager_id: document.getElementById('mManager').value || null,
+    new_territory: document.getElementById('mTerritory').value.trim() || null, new_emp_code: document.getElementById('mCode').value.trim() || null
   });
   if (error) notify(error.message, true);
-  else {
-    notify('Account created!');
-    e.target.reset();
-    const { data: profiles } = await sb.from('user_profiles').select('*');
-    visibleProfiles = profiles || [];
-    renderMembers();
-  }
+  else { notify('Account created!'); e.target.reset(); const { data } = await sb.from('user_profiles').select('*'); visibleProfiles = data || []; renderMembers(); }
   btn.disabled = false;
 }
 
@@ -285,11 +231,7 @@ async function manageMember(id, action) {
   if (action === 'delete' && !confirm('Remove this user?')) return;
   const { error } = await sb.rpc('admin_manage_member', { target_user_id: id, action_type: action });
   if (error) notify(error.message, true);
-  else {
-    const { data: profiles } = await sb.from('user_profiles').select('*');
-    visibleProfiles = profiles || [];
-    renderMembers();
-  }
+  else { const { data } = await sb.from('user_profiles').select('*'); visibleProfiles = data || []; renderMembers(); }
 }
 
 (function loadSdk() {
