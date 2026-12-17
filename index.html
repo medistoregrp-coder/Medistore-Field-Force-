@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Medistore Field Force — CRM & SaaS Portal</title>
+  <title>Medistore Field Force — Tamz Group CRM</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
     body {
@@ -13,7 +13,7 @@
       align-items: center;
       justify-content: center;
       padding: 16px;
-      background: linear-gradient(145deg, #042f2e 0%, #064e3b 48%, #d1fae5 100%);
+      background: linear-gradient(155deg, #022c22 0%, #065f46 45%, #d1fae5 100%);
       color: #0f172a;
     }
     .card {
@@ -23,10 +23,10 @@
       border: 2px solid #065f46;
       border-radius: 20px;
       overflow: hidden;
-      box-shadow: 0 24px 48px -12px rgba(4, 47, 46, 0.45);
+      box-shadow: 0 24px 48px -12px rgba(2, 44, 34, 0.45);
     }
     .header {
-      background: linear-gradient(135deg, #022c22 0%, #065f46 100%);
+      background: linear-gradient(135deg, #022c22 0%, #064e3b 100%);
       color: #ffffff;
       padding: 28px 24px 24px;
       margin: 0 0 20px 0;
@@ -61,7 +61,7 @@
       margin-bottom: 20px;
     }
     .tab-btn {
-      padding: 9px 8px;
+      padding: 10px 8px;
       border: none;
       border-radius: 8px;
       font-size: 13px;
@@ -76,6 +76,22 @@
       color: #ffffff;
       box-shadow: 0 2px 6px rgba(6, 78, 59, 0.25);
     }
+    .portal-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #6ee7b7;
+    }
+    .portal-badge.partner {
+      background: #fef3c7;
+      color: #92400e;
+      border-color: #fcd34d;
+    }
     .field { margin-bottom: 15px; }
     label {
       display: block;
@@ -88,7 +104,7 @@
     }
     input {
       width: 100%;
-      padding: 11px 14px;
+      padding: 12px 14px;
       border-radius: 10px;
       background: #f8fafc;
       border: 2px solid #cbd5e1;
@@ -151,32 +167,35 @@
     <div class="header">
       <div class="logo">M</div>
       <h1>Medistore Field Force</h1>
-      <p class="subtitle">Tamz Group Sales CRM & Multi-Tenant SaaS</p>
+      <p class="subtitle">Tamz Group Internal CRM & Partner Portal</p>
     </div>
 
     <div class="body-pad">
       <div id="alertBox" class="alert hidden"></div>
 
       <div id="authTabs" class="tabs">
-        <button id="tabLogin" type="button" onclick="switchMode('login')" class="tab-btn active">
-          Team Sign In
+        <button id="tabTeam" type="button" onclick="switchPortal('team')" class="tab-btn active">
+          Sales & Admin Team
         </button>
-        <button id="tabSignup" type="button" onclick="switchMode('signup')" class="tab-btn">
-          New SaaS Company
+        <button id="tabPartner" type="button" onclick="switchPortal('partner')" class="tab-btn">
+          Partner / Stockist
         </button>
       </div>
 
-      <!-- Login Form -->
+      <!-- Unified Login Form (No Public Signup) -->
       <form id="loginForm" onsubmit="handleLogin(event)">
+        <div>
+          <span id="portalBadge" class="portal-badge">Internal Team & Admin Access</span>
+        </div>
         <div class="field">
-          <label>Work Email</label>
+          <label id="emailLabel">Work Email</label>
           <input id="loginEmail" type="email" required placeholder="crm@tamzgroup.in" />
         </div>
         <div class="field">
           <label>Password</label>
           <input id="loginPassword" type="password" required placeholder="••••••••" />
         </div>
-        <button type="submit" id="loginBtn" class="btn-primary">Sign In to Workspace</button>
+        <button type="submit" id="loginBtn" class="btn-primary">Sign In to Team CRM</button>
         <div class="link-wrap">
           <button type="button" onclick="handleForgotPassword()" class="btn-link">
             First time / Forgot password? Send setup link
@@ -184,28 +203,7 @@
         </div>
       </form>
 
-      <!-- New SaaS Company Form -->
-      <form id="signupForm" onsubmit="handleCompanySignup(event)" class="hidden">
-        <div class="field">
-          <label>Company / Organization Name</label>
-          <input id="companyName" type="text" required placeholder="e.g. Apex Pharma Distributors" />
-        </div>
-        <div class="field">
-          <label>Admin Full Name</label>
-          <input id="adminName" type="text" required placeholder="Your Name" />
-        </div>
-        <div class="field">
-          <label>Admin Email</label>
-          <input id="signupEmail" type="email" required placeholder="admin@company.com" />
-        </div>
-        <div class="field">
-          <label>Create Password</label>
-          <input id="signupPassword" type="password" required minlength="6" placeholder="Min 6 characters" />
-        </div>
-        <button type="submit" id="signupBtn" class="btn-primary">Create SaaS Workspace</button>
-      </form>
-
-      <!-- Set Password Form -->
+      <!-- Set Password Form (Shown automatically from Invite / Recovery links) -->
       <form id="setPasswordForm" onsubmit="handleSetPassword(event)" class="hidden">
         <div class="alert">
           Welcome! Set your password below to activate your account.
@@ -214,7 +212,7 @@
           <label>New Password</label>
           <input id="newPassword" type="password" required minlength="6" placeholder="Enter strong password" />
         </div>
-        <button type="submit" id="setPassBtn" class="btn-primary">Save Password & Enter CRM</button>
+        <button type="submit" id="setPassBtn" class="btn-primary">Save Password & Enter Portal</button>
       </form>
     </div>
   </div>
@@ -224,6 +222,7 @@
     const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
     const SITE_URL = 'https://' + 'crm.tamzgroup.in';
     let sb = null;
+    let selectedPortal = 'team';
 
     function showAlert(msg, isError) {
       const box = document.getElementById('alertBox');
@@ -231,13 +230,29 @@
       box.className = isError ? 'alert error' : 'alert';
     }
 
-    function switchMode(mode) {
+    function switchPortal(portal) {
+      selectedPortal = portal;
       document.getElementById('alertBox').classList.add('hidden');
-      const isLogin = mode === 'login';
-      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
-      document.getElementById('signupForm').classList.toggle('hidden', isLogin);
-      document.getElementById('tabLogin').classList.toggle('active', isLogin);
-      document.getElementById('tabSignup').classList.toggle('active', !isLogin);
+      const isTeam = portal === 'team';
+
+      document.getElementById('tabTeam').classList.toggle('active', isTeam);
+      document.getElementById('tabPartner').classList.toggle('active', !isTeam);
+
+      const badge = document.getElementById('portalBadge');
+      badge.textContent = isTeam
+        ? 'Internal Team & Admin Access'
+        : 'Channel Partner & Stockist Portal';
+      badge.className = isTeam ? 'portal-badge' : 'portal-badge partner';
+
+      document.getElementById('emailLabel').textContent = isTeam
+        ? 'Work Email'
+        : 'Partner / Stockist Email';
+      document.getElementById('loginEmail').placeholder = isTeam
+        ? 'crm@tamzgroup.in'
+        : 'stockist@partner.com';
+      document.getElementById('loginBtn').textContent = isTeam
+        ? 'Sign In to Team CRM'
+        : 'Sign In to Partner Portal';
     }
 
     function initSupabase() {
@@ -248,12 +263,35 @@
         if (event === 'PASSWORD_RECOVERY' || (window.location.hash && window.location.hash.includes('type=invite'))) {
           document.getElementById('authTabs').classList.add('hidden');
           document.getElementById('loginForm').classList.add('hidden');
-          document.getElementById('signupForm').classList.add('hidden');
           document.getElementById('setPasswordForm').classList.remove('hidden');
         } else if (event === 'SIGNED_IN' && session && !window.location.hash.includes('type=invite')) {
-          window.location.href = 'dashboard.html';
+          routeUserByRole(session.user.id);
         }
       });
+    }
+
+    async function routeUserByRole(userId) {
+      try {
+        const { data } = await sb
+          .from('user_profiles')
+          .select('role, is_active')
+          .eq('id', userId)
+          .single();
+
+        if (data && data.is_active === false) {
+          await sb.auth.signOut();
+          showAlert('Your account is currently deactivated. Contact Super Admin or HR.', true);
+          return;
+        }
+
+        if (data && (data.role === 'channel_partner' || data.role === 'stockist')) {
+          window.location.href = 'partner.html';
+        } else {
+          window.location.href = 'dashboard.html';
+        }
+      } catch (err) {
+        window.location.href = 'dashboard.html';
+      }
     }
 
     (function loadSdk() {
@@ -274,13 +312,13 @@
       const email = document.getElementById('loginEmail').value.trim();
       const password = document.getElementById('loginPassword').value;
 
-      const { error } = await sb.auth.signInWithPassword({ email, password });
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) {
         showAlert(error.message, true);
         btn.disabled = false;
-        btn.textContent = 'Sign In to Workspace';
-      } else {
-        window.location.href = 'dashboard.html';
+        btn.textContent = selectedPortal === 'team' ? 'Sign In to Team CRM' : 'Sign In to Partner Portal';
+      } else if (data && data.user) {
+        await routeUserByRole(data.user.id);
       }
     }
 
@@ -288,7 +326,7 @@
       if (!sb) { showAlert('Still loading connection, try again in 2 seconds.', true); return; }
       const email = document.getElementById('loginEmail').value.trim();
       if (!email) {
-        showAlert('Enter your email in the Work Email box first, then click this link.', true);
+        showAlert('Enter your email in the Email box first, then click this link.', true);
         return;
       }
       const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
@@ -304,43 +342,18 @@
       btn.textContent = 'Saving...';
 
       const newPassword = document.getElementById('newPassword').value;
-      const { error } = await sb.auth.updateUser({ password: newPassword });
+      const { data, error } = await sb.auth.updateUser({ password: newPassword });
       if (error) {
         showAlert(error.message, true);
         btn.disabled = false;
-        btn.textContent = 'Save Password & Enter CRM';
+        btn.textContent = 'Save Password & Enter Portal';
       } else {
-        showAlert('Password saved! Redirecting to dashboard...');
-        setTimeout(() => { window.location.href = 'dashboard.html'; }, 1000);
+        showAlert('Password saved! Redirecting...');
+        setTimeout(() => {
+          if (data && data.user) routeUserByRole(data.user.id);
+          else window.location.href = 'dashboard.html';
+        }, 1000);
       }
-    }
-
-    async function handleCompanySignup(e) {
-      e.preventDefault();
-      if (!sb) return;
-      const btn = document.getElementById('signupBtn');
-      btn.disabled = true;
-      btn.textContent = 'Creating Workspace...';
-
-      const companyName = document.getElementById('companyName').value.trim();
-      const fullName = document.getElementById('adminName').value.trim();
-      const email = document.getElementById('signupEmail').value.trim();
-      const password = document.getElementById('signupPassword').value;
-
-      const { error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { company_name: companyName, full_name: fullName } }
-      });
-
-      if (error) {
-        showAlert(error.message, true);
-      } else {
-        showAlert('Workspace created! Check your email to confirm your account.');
-        document.getElementById('signupForm').reset();
-      }
-      btn.disabled = false;
-      btn.textContent = 'Create SaaS Workspace';
     }
   </script>
 </body>
