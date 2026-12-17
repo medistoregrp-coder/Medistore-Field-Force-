@@ -1,6 +1,7 @@
 const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
+let leafletMap = null, leafletLayerGroup = null, gpsAutoTimer = null;
 
 const ROLE_META = {
   super_admin: { label: 'Super Admin', rank: 100 },
@@ -35,9 +36,7 @@ function showTab(tab) {
     const nav = document.getElementById('nav' + cap);
     if (nav) nav.classList.toggle('active', tab === t);
   });
-  if (tab === 'sales' && typeof routeMapInstance !== 'undefined' && routeMapInstance) {
-    setTimeout(() => routeMapInstance.invalidateSize(), 200);
-  }
+  if (tab === 'sales' && leafletMap) setTimeout(() => leafletMap.invalidateSize(), 200);
 }
 
 function getGeoLocation() {
@@ -57,8 +56,19 @@ function toggleWholesaleFields() {
 }
 
 async function logout() {
+  if (gpsAutoTimer) clearInterval(gpsAutoTimer);
   if (sb) { try { await sb.rpc('update_presence', { status_event: 'logout' }); } catch (e) {} await sb.auth.signOut(); }
   window.location.href = 'index.html';
+}
+
+function initLeafletMap() {
+  const mapEl = document.getElementById('liveGpsMap');
+  if (!mapEl || typeof L === 'undefined') return;
+  if (!leafletMap) {
+    leafletMap = L.map('liveGpsMap').setView([26.7271, 88.3953], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(leafletMap);
+    leafletLayerGroup = L.layerGroup().addTo(leafletMap);
+  }
 }
 
 async function boot() {
@@ -85,6 +95,8 @@ async function boot() {
     document.getElementById('orderFormCard').querySelector('form').classList.add('hidden');
     document.getElementById('dutyBanner').classList.add('hidden');
     document.getElementById('liveRoadmapCard').classList.add('hidden');
+  } else {
+    initLeafletMap();
   }
 
   if (['super_admin', 'vp'].includes(profile.role)) document.getElementById('productEditorCard').classList.remove('hidden');
@@ -120,23 +132,64 @@ async function checkTodayDuty() {
   activeShift = (data && data.length > 0 && data[0].status === 'active') ? data[0] : null;
   const statusEl = document.getElementById('dutyStatusText');
   if (activeShift) {
-    statusEl.textContent = '● Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Auto GPS Route Active)';
+    statusEl.textContent = '● Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Auto GPS Ping Every 3 Min)';
     document.getElementById('btnPunchIn').classList.add('hidden');
     document.getElementById('btnCheckpoint').classList.remove('hidden');
     document.getElementById('btnPunchOut').classList.remove('hidden');
-    if (typeof startAutoGpsTracker === 'function') startAutoGpsTracker();
+    if (!gpsAutoTimer) gpsAutoTimer = setInterval(() => recordCheckpoint('Auto Route Ping', true), 180000);
   } else {
     statusEl.textContent = 'Not punched in yet today.';
     document.getElementById('btnPunchIn').classList.remove('hidden');
     document.getElementById('btnCheckpoint').classList.add('hidden');
     document.getElementById('btnPunchOut').classList.add('hidden');
+    if (gpsAutoTimer) { clearInterval(gpsAutoTimer); gpsAutoTimer = null; }
   }
 }
 
 async function loadMyLiveRoadmap(targetUserId) {
-  if (typeof renderVisualRoadmap === 'function') {
-    await renderVisualRoadmap(targetUserId || currentProfile.id);
+  initLeafletMap();
+  const uid = targetUserId || currentProfile.id;
+  const today = new Date().toISOString().split('T')[0];
+  const { data: shifts } = await sb.from('attendance_shifts').select('id').eq('user_id', uid).eq('shift_date', today);
+  const box = document.getElementById('liveRoadmapTimeline');
+  const mapLink = document.getElementById('fullRouteMapLink');
+
+  if (leafletLayerGroup) leafletLayerGroup.clearLayers();
+  if (!shifts || shifts.length === 0) {
+    box.innerHTML = 'No punch-in recorded today yet.';
+    mapLink.classList.add('hidden');
+    const geo = await getGeoLocation();
+    if (geo.lat && geo.lng && leafletMap) {
+      leafletMap.setView([geo.lat, geo.lng], 15);
+      L.marker([geo.lat, geo.lng]).addTo(leafletLayerGroup).bindPopup('Your Current Live GPS Location').openPopup();
+    }
+    return;
   }
+
+  const { data: points } = await sb.from('route_breadcrumbs').select('*').in('shift_id', shifts.map(s => s.id)).order('recorded_at', { ascending: true });
+  if (!points || points.length === 0) { box.innerHTML = 'Duty started — waiting for GPS checkpoints.'; return; }
+
+  const latLngs = points.map(p => [p.lat, p.lng]);
+  if (leafletMap && leafletLayerGroup) {
+    latLngs.forEach((ll, idx) => {
+      const t = new Date(points[idx].recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
+      L.marker(ll).addTo(leafletLayerGroup).bindPopup('<strong>Stop #' + (idx + 1) + ' (' + t + ')</strong><br>' + (points[idx].label || 'GPS Point'));
+    });
+    if (latLngs.length > 1) {
+      L.polyline(latLngs, { color: '#059669', weight: 4 }).addTo(leafletLayerGroup);
+      leafletMap.fitBounds(L.latLngBounds(latLngs), { padding: [30, 30] });
+    } else {
+      leafletMap.setView(latLngs[0], 15);
+    }
+  }
+
+  mapLink.href = 'https://' + 'google.com' + points.map(p => p.lat + ',' + p.lng).join('/');
+  mapLink.classList.remove('hidden');
+  box.innerHTML = points.map((pt, idx) =>
+    '<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
+    '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
+    ' <a href="https://' + 'google.com' + pt.lat + ',' + pt.lng + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + ' ↗]</a></div>'
+  ).join('');
 }
 
 async function punchInDuty() {
@@ -145,15 +198,16 @@ async function punchInDuty() {
   if (error) { notify(error.message, true); return; }
   activeShift = data;
   if (geo.lat && geo.lng) await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: 'Duty Punch-In Start' });
-  notify('Duty started & GPS geo-tag recorded!'); await checkTodayDuty(); await loadMyLiveRoadmap();
+  notify('Duty started & plotted on live map!'); await checkTodayDuty(); await loadMyLiveRoadmap();
 }
 
-async function recordCheckpoint(label) {
+async function recordCheckpoint(label, isSilent) {
   if (!activeShift) return;
   const geo = await getGeoLocation();
-  if (!geo.lat || !geo.lng) { notify('Enable GPS permission on your phone.', true); return; }
+  if (!geo.lat || !geo.lng) { if (!isSilent) notify('Enable GPS permission on your phone.', true); return; }
   await sb.from('route_breadcrumbs').insert({ company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id, lat: geo.lat, lng: geo.lng, label: label });
-  notify('GPS Checkpoint added to roadmap!'); await loadMyLiveRoadmap();
+  if (!isSilent) notify('GPS Checkpoint added to map!');
+  await loadMyLiveRoadmap();
 }
 
 async function punchOutDuty() {
@@ -176,13 +230,13 @@ async function loadAttendanceAndRoutes() {
     const sh = shiftMap[s.id];
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
-    const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Load Live Map</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
+    const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">View Live Map</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
     return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? '● Available' : '○ Offline') + '</span></td><td>In: ' + inTime + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
   }).join('');
 }
 
 async function viewStaffLiveRoadmap(userId, staffName) {
-  showTab('sales'); document.getElementById('liveRoadmapCard').classList.remove('hidden'); notify('Showing live GPS route map for ' + staffName); await loadMyLiveRoadmap(userId);
+  showTab('sales'); document.getElementById('liveRoadmapCard').classList.remove('hidden'); notify('Showing live GPS map & route for ' + staffName); await loadMyLiveRoadmap(userId);
 }
 
 function populateAllowedRoles(myRole) {
