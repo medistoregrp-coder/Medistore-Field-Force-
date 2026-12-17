@@ -1,264 +1,211 @@
+let cachedAiMetrics = null;
+
 async function initAnalyticsAndAiModule() {
   if (!currentProfile) return;
   const r = currentProfile.role;
+  const myRank = ROLE_META[r]?.rank || 0;
 
-  // Strict Role Visibility for Tab 7:
-  // HR, Accounts, Logistics, and Clients/Partners DO NOT get Targets/Incentives/Beat Plans
-  const blockedFromReports = ['hr', 'accounts_manager', 'accounts', 'logistics_manager', 'logistics', 'channel_partner', 'stockist'];
-  if (!blockedFromReports.includes(r)) {
-    document.getElementById('navReports').classList.remove('hidden');
-  }
+  // Accounts Executives & HR do not access Sales Reports/Targets/Beat Plans
+  if (['hr', 'accounts', 'accounts_manager'].includes(r)) return;
 
-  // Only Super Admin, VP, and Local Admin can set Targets/Incentives and use Interactive AI Report Chat
+  document.getElementById('navReports').classList.remove('hidden');
+
+  // Show Interactive Executive AI Chat strictly for VP, Local Admin & Super Admin
   if (['super_admin', 'vp', 'local_admin'].includes(r)) {
+    const chatBox = document.getElementById('aiChatBox');
+    if (chatBox) chatBox.classList.remove('hidden');
+  }
+
+  // Logistics sees only Returns & Supply Summary (hides Beat & Sales Targets)
+  if (['logistics', 'logistics_manager'].includes(r)) {
+    document.getElementById('beatSectionGrid')?.classList.add('hidden');
+    document.getElementById('targetSectionGrid')?.classList.add('hidden');
+  }
+
+  if (myRank >= 40 && !['logistics', 'logistics_manager'].includes(r)) {
     document.getElementById('setTargetCard').classList.remove('hidden');
-    document.getElementById('aiChatCard').classList.remove('hidden');
-    document.getElementById('btnAdminExportClients').classList.remove('hidden');
   }
 
-  // Expiry & Damage Claims: Allowed for B2B Partners, Sales/Admins, Accounts (Credit Note), and Logistics (Pickup)
-  // HR is strictly excluded
-  if (r !== 'hr') {
-    if (['super_admin', 'vp', 'local_admin', 'channel_partner', 'stockist', 'sales_manager', 'regional_manager', 'senior_sales', 'sales_rep'].includes(r)) {
-      document.getElementById('submitReturnCard').classList.remove('hidden');
-    }
-    await loadReturnClaims();
+  if (['super_admin', 'vp', 'local_admin', 'stockist', 'channel_partner', 'regional_manager', 'sales_manager'].includes(r)) {
+    document.getElementById('submitReturnCard').classList.remove('hidden');
   }
 
-  if (!blockedFromReports.includes(r)) {
-    await loadTargetsAndIncentives();
-    await runAiReportManager();
-  }
+  await loadTargetsAndReturns();
+  await runAiReportManager();
 }
 
-// --- INTERACTIVE AI REPORT MANAGER CHAT (SUPER ADMIN, VP & LOCAL ADMIN ONLY) ---
-async function askAiReportAssistant(e) {
-  e.preventDefault();
-  const qInput = document.getElementById('aiChatQuestion');
-  const q = qInput.value.trim();
-  if (!q) return;
-
-  const chatLog = document.getElementById('aiChatHistory');
-  chatLog.innerHTML += '<div style="text-align:right;margin:8px 0;"><span style="background:#064e3b;color:#fff;padding:7px 12px;border-radius:10px;display:inline-block;font-size:12.5px;">' + q + '</span></div>';
-  qInput.value = '';
-
-  // Query live company records to answer accurately
-  const [{ data: orders }, { data: targets }, { data: claims }, { data: tada }, { data: stocks }] = await Promise.all([
-    sb.from('orders').select('*'),
-    sb.from('sales_targets').select('*'),
-    sb.from('return_claims').select('*'),
-    sb.from('tada_claims').select('*'),
-    sb.from('stock_inventory').select('*')
-  ]);
-
-  const ql = q.toLowerCase();
-  const ordList = orders || [];
-  const totalSales = ordList.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-  const totalGst = ordList.reduce((s, o) => s + Number(o.gst_amount || 0), 0);
-  const unpaidAmt = ordList.filter(o => o.payment_status !== 'paid').reduce((s, o) => s + Number(o.total_amount || 0), 0);
-  const overdueBills = ordList.filter(o => o.due_date && o.payment_status !== 'paid' && new Date(o.due_date) < new Date());
-  const pendingBills = ordList.filter(o => o.accounts_status === 'pending').length;
-  const pendingDispatch = ordList.filter(o => o.logistics_status !== 'delivered').length;
-  const openReturns = (claims || []).filter(c => c.status !== 'credit_note_issued');
-  const pendingTada = (tada || []).filter(t => t.status === 'pending');
-
-  // Top & Bottom Rep Calculation
-  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
-  const repSales = {};
-  ordList.forEach(o => { repSales[o.sales_rep_id] = (repSales[o.sales_rep_id] || 0) + Number(o.total_amount || 0); });
-  const rankedReps = Object.entries(repSales).sort((a, b) => b[1] - a[1]);
-
-  let answerHtml = '';
-  if (ql.includes('gst') || ql.includes('tax') || ql.includes('bill') || ql.includes('credit') || ql.includes('due') || ql.includes('overdue')) {
-    answerHtml = '<strong>GST & Credit Billing Report:</strong><br>' +
-      '• Total Billed/Booked Volume: <strong>₹' + totalSales.toFixed(2) + '</strong> (Total GST Component: <strong>₹' + totalGst.toFixed(2) + '</strong>)<br>' +
-      '• Unpaid / Credit Outstanding: <strong>₹' + unpaidAmt.toFixed(2) + '</strong><br>' +
-      '• Overdue Credit Bills: <strong>' + overdueBills.length + '</strong> bill(s) past due date<br>' +
-      '• Pending Medistore Bills (Accounts Queue): <strong>' + pendingBills + '</strong> order(s)';
-  } else if (ql.includes('rep') || ql.includes('sales') || ql.includes('top') || ql.includes('target') || ql.includes('performance')) {
-    const breakdown = rankedReps.map(([uid, amt], i) => (i + 1) + '. ' + (nameMap[uid] || 'Rep') + ': ₹' + amt.toFixed(2)).join('<br>') || 'No sales booked yet.';
-    answerHtml = '<strong>Sales Team Performance Breakdown:</strong><br>' + breakdown +
-      '<br>• Active Targets Configured: <strong>' + (targets || []).length + '</strong>';
-  } else if (ql.includes('stock') || ql.includes('expiry') || ql.includes('damage') || ql.includes('return')) {
-    const totalUnits = (stocks || []).reduce((s, st) => s + Number(st.qty_available || 0), 0);
-    answerHtml = '<strong>Inventory & B2B Returns Report:</strong><br>' +
-      '• Total Stock Units Across Buckets: <strong>' + totalUnits + '</strong> units<br>' +
-      '• Open Expiry/Damage Claims: <strong>' + openReturns.length + '</strong> claim(s) awaiting pickup or Credit Note.';
-  } else if (ql.includes('ta') || ql.includes('da') || ql.includes('expense') || ql.includes('attendance') || ql.includes('active')) {
-    const activeNow = visibleProfiles.filter(p => p.is_online && p.last_seen_at && (Date.now() - new Date(p.last_seen_at).getTime() <= 180000)).length;
-    answerHtml = '<strong>Live Workforce & TA/DA Report:</strong><br>' +
-      '• Staff Online Right Now: <strong>' + activeNow + ' / ' + visibleProfiles.length + '</strong><br>' +
-      '• Pending TA/DA Claims Awaiting Approval: <strong>' + pendingTada.length + '</strong>';
-  } else {
-    answerHtml = '<strong>Complete Live Company Audit:</strong><br>' +
-      '• Total Revenue: <strong>₹' + totalSales.toFixed(2) + '</strong> (GST: ₹' + totalGst.toFixed(2) + ') across ' + ordList.length + ' orders<br>' +
-      '• Top Performer: <strong>' + (rankedReps.length ? (nameMap[rankedReps[0][0]] + ' (₹' + rankedReps[0][1].toFixed(2) + ')') : 'N/A') + '</strong><br>' +
-      '• Credit Unpaid: <strong>₹' + unpaidAmt.toFixed(2) + '</strong> (' + overdueBills.length + ' overdue)<br>' +
-      '• Operations Queue: ' + pendingBills + ' pending bills, ' + pendingDispatch + ' pending deliveries, ' + openReturns.length + ' open B2B returns, ' + pendingTada.length + ' pending TA/DA claims.';
-  }
-
-  chatLog.innerHTML += '<div style="margin:8px 0;padding:10px 12px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;font-size:12.5px;line-height:1.6;">' + answerHtml + '</div>';
-  chatLog.scrollTop = chatLog.scrollHeight;
-}
-
-// --- SALES TARGETS & INCENTIVES ---
 async function saveSalesTarget(e) {
   e.preventDefault();
-  const targetUid = document.getElementById('tgUser').value;
-  const monthLbl = document.getElementById('tgMonth').value.trim();
-  const amt = parseFloat(document.getElementById('tgAmount').value) || 0;
+  const targetUserId = document.getElementById('tgUser').value;
+  const monthLabel = document.getElementById('tgMonth').value.trim();
+  const targetAmt = parseFloat(document.getElementById('tgAmount').value) || 0;
   const incPct = parseFloat(document.getElementById('tgPct').value) || 0;
-  const scheme = document.getElementById('tgScheme').value.trim();
+  const scheme = document.getElementById('tgScheme').value.trim() || null;
 
   const { error } = await sb.from('sales_targets').upsert({
-    company_id: currentProfile.company_id, assigned_by: currentProfile.id,
-    target_user_id: targetUid, month_label: monthLbl, target_amount: amt, incentive_pct: incPct, scheme_note: scheme || null
-  }, { onConflict: 'target_user_id,month_label' });
+    company_id: currentProfile.company_id, user_id: targetUserId, assigned_by: currentProfile.id,
+    month_label: monthLabel, target_amount: targetAmt, incentive_pct: incPct, product_scheme: scheme
+  }, { onConflict: 'user_id,month_label' });
 
   if (error) notify(error.message, true);
-  else { notify('Target & incentive assigned!'); e.target.reset(); loadTargetsAndIncentives(); }
+  else { notify('Sales Target & Scheme assigned!'); e.target.reset(); loadTargetsAndReturns(); }
 }
 
-async function loadTargetsAndIncentives() {
-  const r = currentProfile.role;
-  const isAdminSetter = ['super_admin', 'vp', 'local_admin'].includes(r);
-  const salesStaff = visibleProfiles.filter(p => ['regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(p.role));
-
-  const tgSelect = document.getElementById('tgUser');
-  if (tgSelect) {
-    tgSelect.innerHTML = salesStaff.map(j => '<option value="' + j.id + '">' + j.full_name + ' (' + (ROLE_META[j.role]?.label || j.role) + ')</option>').join('');
-  }
-
-  const [{ data: targets }, { data: orders }] = await Promise.all([
-    sb.from('sales_targets').select('*').order('created_at', { ascending: false }),
-    sb.from('orders').select('sales_rep_id, total_amount')
-  ]);
-
-  const salesByUser = {};
-  (orders || []).forEach(o => { salesByUser[o.sales_rep_id] = (salesByUser[o.sales_rep_id] || 0) + Number(o.total_amount || 0); });
-
-  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
-  const tbody = document.getElementById('targetsTable');
-  if (!tbody) return;
-  if (!targets || targets.length === 0) { tbody.innerHTML = '<tr><td colspan="6">No targets assigned yet.</td></tr>'; return; }
-
-  tbody.innerHTML = targets.map(t => {
-    const achieved = salesByUser[t.target_user_id] || 0;
-    const pct = t.target_amount > 0 ? Math.min(999, ((achieved / t.target_amount) * 100)).toFixed(1) : '0.0';
-    const incentiveEarned = achieved >= t.target_amount ? ((achieved * t.incentive_pct) / 100).toFixed(2) : '0.00';
-    // Field reps see achievement progress; Admin/VP/Local Admin see full incentive payout calculation
-    const incCol = isAdminSetter ? ('<strong>₹' + incentiveEarned + '</strong> (' + t.incentive_pct + '%)') : 'Approved by Admin';
-
-    return '<tr><td><strong>' + (nameMap[t.target_user_id] || 'Staff') + '</strong><br><small>' + t.month_label + '</small></td>' +
-      '<td>₹' + t.target_amount + '</td><td>₹' + achieved.toFixed(2) + '</td>' +
-      '<td><span class="badge ' + (Number(pct) >= 100 ? 'online' : 'wholesale') + '">' + pct + '%</span></td>' +
-      '<td>' + incCol + '</td><td><small>' + (t.scheme_note || '—') + '</small></td></tr>';
-  }).join('');
-}
-
-// --- B2B EXPIRY & DAMAGE CLAIMS ---
 async function submitReturnClaim(e) {
   e.preventDefault();
-  const r = currentProfile.role;
   const partyId = document.getElementById('rtParty').value || null;
-  if (!['channel_partner', 'stockist'].includes(r)) {
-    const selectedParty = allParties.find(p => p.id === partyId);
-    if (!selectedParty || !['wholesale', 'distributor'].includes(selectedParty.business_type)) {
-      notify('Expiry & Damage returns are strictly for Wholesalers, Distributors, Channel Partners, and Stockists.', true);
-      return;
-    }
-  }
-  const prod = allProducts.find(p => p.id === document.getElementById('rtProduct').value);
+  const prodId = document.getElementById('rtProduct').value;
   const qty = parseInt(document.getElementById('rtQty').value) || 1;
-  const val = prod ? (prod.distributor_rate * qty) : 0;
+  const prod = allProducts.find(p => p.id === prodId);
+  const claimVal = prod ? (Number(prod.distributor_rate) * qty).toFixed(2) : 0;
 
   const { error } = await sb.from('return_claims').insert({
-    company_id: currentProfile.company_id, submitted_by: currentProfile.id, party_id: partyId,
-    product_id: document.getElementById('rtProduct').value, batch_no: document.getElementById('rtBatch').value.trim(),
-    expiry_date: document.getElementById('rtExpiry').value || null, claim_type: document.getElementById('rtType').value,
-    qty: qty, claim_value: val
+    company_id: currentProfile.company_id, party_id: partyId, submitted_by: currentProfile.id,
+    product_id: prodId, batch_no: document.getElementById('rtBatch').value.trim(),
+    expiry_date: document.getElementById('rtExpiry').value || null, qty: qty,
+    claim_type: document.getElementById('rtType').value, claim_value: claimVal
   });
 
   if (error) notify(error.message, true);
-  else { notify('Expiry/Damage claim submitted!'); e.target.reset(); loadReturnClaims(); }
+  else { notify('Expiry/Damage claim submitted to Logistics!'); e.target.reset(); loadTargetsAndReturns(); }
 }
 
-async function loadReturnClaims() {
+async function loadTargetsAndReturns() {
+  const r = currentProfile.role;
+  const myRank = ROLE_META[r]?.rank || 0;
+  const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u.full_name]));
+
+  const juniors = visibleProfiles.filter(p => p.id !== currentProfile.id && (ROLE_META[p.role]?.rank || 0) < myRank);
+  const tgSel = document.getElementById('tgUser');
+  if (tgSel) tgSel.innerHTML = juniors.map(j => '<option value="' + j.id + '">' + j.full_name + '</option>').join('');
+
   const b2bParties = allParties.filter(p => ['wholesale', 'distributor'].includes(p.business_type));
   const rtPartySel = document.getElementById('rtParty');
   if (rtPartySel) {
-    rtPartySel.innerHTML = '<option value="">-- Self (If Distributor/Stockist) or Select Wholesaler --</option>' +
+    rtPartySel.innerHTML = '<option value="">-- Self / Partner Stock --</option>' +
       b2bParties.map(p => '<option value="' + p.id + '">' + p.shop_name + '</option>').join('');
   }
   const rtProdSel = document.getElementById('rtProduct');
   if (rtProdSel) rtProdSel.innerHTML = allProducts.map(p => '<option value="' + p.id + '">' + p.name + '</option>').join('');
 
-  const { data: claims } = await sb.from('return_claims').select('*').order('created_at', { ascending: false });
-  const r = currentProfile.role;
-  const isLogistics = ['super_admin', 'vp', 'local_admin', 'logistics_manager', 'logistics'].includes(r);
-  const isAccounts = ['super_admin', 'vp', 'local_admin', 'accounts_manager', 'accounts'].includes(r);
+  const [{ data: targets }, { data: orders }, { data: claims }] = await Promise.all([
+    sb.from('sales_targets').select('*').order('created_at', { ascending: false }),
+    sb.from('orders').select('sales_rep_id, distributor_id, total_amount, accounts_status'),
+    sb.from('return_claims').select('*').order('created_at', { ascending: false })
+  ]);
+
+  const validOrders = (orders || []).filter(o => o.accounts_status !== 'rejected');
+  const tgTbody = document.getElementById('targetsTable');
+  if (tgTbody) {
+    tgTbody.innerHTML = (targets || []).map(t => {
+      const achieved = validOrders.filter(o => o.sales_rep_id === t.user_id || o.distributor_id === t.user_id).reduce((s, o) => s + Number(o.total_amount || 0), 0);
+      const pct = t.target_amount > 0 ? Math.min(100, Math.round((achieved / t.target_amount) * 100)) : 0;
+      const incEarned = ((achieved * Number(t.incentive_pct || 0)) / 100).toFixed(2);
+      return '<tr><td><strong>' + (nameMap[t.user_id] || 'Staff') + '</strong><br><small>' + t.month_label + '</small></td>' +
+        '<td>₹' + t.target_amount + '</td><td>₹' + achieved.toFixed(2) + '</td>' +
+        '<td><span class="badge ' + (pct >= 100 ? 'online' : 'retail') + '">' + pct + '%</span></td>' +
+        '<td><strong>₹' + incEarned + '</strong></td><td><small>' + (t.product_scheme || '—') + '</small></td></tr>';
+    }).join('') || '<tr><td colspan="6">No targets assigned yet.</td></tr>';
+  }
+
   const prodMap = Object.fromEntries(allProducts.map(p => [p.id, p.name]));
   const partyMap = Object.fromEntries(allParties.map(p => [p.id, p.shop_name]));
+  const isLog = ['super_admin', 'vp', 'logistics_manager', 'logistics'].includes(r);
 
-  const renderRow = c => {
-    let actionHtml = c.credit_note_no ? '<strong>CN: ' + c.credit_note_no + '</strong>' : c.status.replace('_', ' ').toUpperCase();
-    if (c.status === 'pending_pickup' && isLogistics) {
-      actionHtml = '<button class="btn-sm btn-warn" onclick="verifyReturnPickup(\'' + c.id + '\')">Verify Pickup</button>';
-    } else if (c.status === 'pickup_verified' && isAccounts) {
-      actionHtml = '<input id="cnInput_' + c.id + '" type="text" placeholder="Credit Note #" style="width:105px;padding:4px 6px;margin-right:4px;" />' +
-        '<button class="btn-sm btn-view" onclick="issueReturnCreditNote(\'' + c.id + '\')">Issue CN</button>';
-    }
-    return '<tr><td><strong>' + c.claim_no + '</strong><br><small>' + c.claim_type + '</small></td><td>' + (partyMap[c.party_id] || 'Partner') + '</td>' +
-      '<td>' + (prodMap[c.product_id] || 'Product') + ' × ' + c.qty + '<br><small>Batch: ' + c.batch_no + '</small></td><td>₹' + c.claim_value + '</td><td>' + actionHtml + '</td></tr>';
-  };
-
-  const html = (claims && claims.length > 0) ? claims.map(renderRow).join('') : '<tr><td colspan="5">No expiry/damage claims recorded.</td></tr>';
-  const tbody1 = document.getElementById('returnsTable');
-  const tbody2 = document.getElementById('opsReturnsTable');
-  if (tbody1) tbody1.innerHTML = html;
-  if (tbody2) tbody2.innerHTML = html;
+  const rtTbody = document.getElementById('returnsTable');
+  if (rtTbody) {
+    rtTbody.innerHTML = (claims || []).map(c => {
+      let actionHtml = c.status.toUpperCase();
+      if (isLog && c.status === 'pending_logistics') {
+        actionHtml = '<button class="btn-sm btn-view" onclick="verifyReturnPickup(\'' + c.id + '\')">Verify Pickup</button>';
+      }
+      return '<tr><td><strong>' + c.claim_no + '</strong><br><small>' + c.claim_type + '</small></td>' +
+        '<td>' + (partyMap[c.party_id] || nameMap[c.submitted_by] || 'Partner') + '</td>' +
+        '<td>' + (prodMap[c.product_id] || 'Product') + '<br><small>Batch: ' + c.batch_no + ' (Qty: ' + c.qty + ')</small></td>' +
+        '<td>₹' + c.claim_value + '</td><td>' + actionHtml + '</td></tr>';
+    }).join('') || '<tr><td colspan="5">No expiry/damage claims logged.</td></tr>';
+  }
 }
 
 async function verifyReturnPickup(claimId) {
-  const { error } = await sb.from('return_claims').update({ status: 'pickup_verified', handled_by: currentProfile.id }).eq('id', claimId);
-  if (error) notify(error.message, true); else { notify('Pickup verified!'); loadReturnClaims(); }
+  const { error } = await sb.from('return_claims').update({ status: 'verified_by_logistics', verified_by: currentProfile.id }).eq('id', claimId);
+  if (error) notify(error.message, true); else { notify('Return verified by Logistics!'); loadTargetsAndReturns(); }
 }
 
-async function issueReturnCreditNote(claimId) {
-  const cn = document.getElementById('cnInput_' + claimId).value.trim();
-  if (!cn) { notify('Enter Credit Note Number.', true); return; }
-  const { error } = await sb.from('return_claims').update({ status: 'credit_note_issued', credit_note_no: cn, handled_by: currentProfile.id }).eq('id', claimId);
-  if (error) notify(error.message, true); else { notify('Credit Note #' + cn + ' issued!'); loadReturnClaims(); }
-}
-
-function exportClientsCsvAdminOnly() {
-  if (!['super_admin', 'vp', 'local_admin'].includes(currentProfile.role)) { notify('Admin only.', true); return; }
-  const headers = ['Shop Name', 'Category', 'Owner Name', 'Phone', 'Address', 'GST', 'FSSAI', 'Status'];
-  const rows = allParties.map(p => [p.shop_name, p.business_type, p.owner_name, p.phone, p.address || '', p.gst_no || '', p.fssai_no || '', p.is_active !== false ? 'Active' : 'Deactivated']
-    .map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','));
-  const link = document.createElement('a');
-  link.setAttribute('href', encodeURI('data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n')));
-  link.setAttribute('download', 'Tamz_Medistore_Clients_' + new Date().toISOString().split('T')[0] + '.csv');
-  document.body.appendChild(link); link.click(); document.body.removeChild(link);
-}
-
+// AI Product & Client Performance Grading (Good-Selling, Average, Bad/Slow-Selling)
 async function runAiReportManager() {
-  const box = document.getElementById('aiReportOutput');
-  if (!box) return;
-  const [{ data: orders }, { data: claims }] = await Promise.all([sb.from('orders').select('*'), sb.from('return_claims').select('*')]);
-  const orderList = orders || [];
-  const totalRev = orderList.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-  const unbilledCount = orderList.filter(o => o.accounts_status === 'pending').length;
-  const undeliveredCount = orderList.filter(o => o.logistics_status !== 'delivered').length;
-  const openReturns = (claims || []).filter(c => c.status !== 'credit_note_issued').length;
+  const out = document.getElementById('aiReportOutput');
+  if (!out) return;
+  out.innerHTML = '<div class="alert">Analyzing live Products, Retail/Depot/Distributors & Sales velocity...</div>';
 
-  box.innerHTML =
-    '<div style="background:#ecfdf5;border:1.5px solid #10b981;border-radius:12px;padding:14px;">' +
-      '<strong style="color:#064e3b;font-size:14px;">Live Operational Snapshot (' + new Date().toLocaleDateString('en-IN') + ')</strong>' +
-      '<ul style="margin:8px 0 0;padding-left:18px;line-height:1.6;font-size:13px;">' +
-        '<li><strong>Permitted Order Pipeline:</strong> ₹' + totalRev.toFixed(2) + ' across ' + orderList.length + ' orders.</li>' +
-        '<li><strong>Pending Accounts Billing:</strong> ' + unbilledCount + ' order(s) | <strong>Pending Dispatch:</strong> ' + undeliveredCount + ' order(s).</li>' +
-        '<li><strong>Open B2B Expiry/Damage Claims:</strong> ' + openReturns + ' claim(s).</li>' +
-      '</ul>' +
+  const [{ data: orders }, { data: orderItems }, { data: shifts }, { data: returns }] = await Promise.all([
+    sb.from('orders').select('id, party_id, total_amount, accounts_status, logistics_status, payment_status'),
+    sb.from('order_items').select('product_id, qty, line_total'),
+    sb.from('attendance_shifts').select('user_id').eq('shift_date', new Date().toISOString().split('T')[0]),
+    sb.from('return_claims').select('claim_value, status')
+  ]);
+
+  const validOrders = (orders || []).filter(o => o.accounts_status !== 'rejected');
+  const totalSales = validOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  const unpaidDues = validOrders.filter(o => o.payment_status !== 'paid').reduce((s, o) => s + Number(o.total_amount || 0), 0);
+
+  // 1. Grade Products: Good-Selling vs Average vs Bad/Slow-Selling
+  const prodStats = allProducts.map(p => {
+    const matching = (orderItems || []).filter(it => it.product_id === p.id);
+    const qtySold = matching.reduce((s, it) => s + Number(it.qty || 0), 0);
+    const rev = matching.reduce((s, it) => s + Number(it.line_total || 0), 0);
+    const tier = qtySold >= 10 ? '🌟 Good-Selling' : (qtySold > 0 ? '⚖️ Average' : '⚠️ Slow / Bad-Selling');
+    return { name: p.name, sector: p.sector, qtySold, rev, tier };
+  }).sort((a, b) => b.rev - a.rev);
+
+  // 2. Grade Retail, Depot Stores & Distributors: Top vs Average vs Slow/Bad
+  const clientStats = allParties.filter(p => p.is_active !== false).map(c => {
+    const cOrders = validOrders.filter(o => o.party_id === c.id);
+    const vol = cOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    const tier = vol >= 5000 ? '🌟 Good-Performing' : (vol > 0 ? '⚖️ Average' : '⚠️ Low / No Orders');
+    return { shop: c.shop_name, type: c.business_type, vol, count: cOrders.length, outcome: c.last_visit_outcome || 'Not Visited', tier };
+  }).sort((a, b) => b.vol - a.vol);
+
+  cachedAiMetrics = { totalSales, unpaidDues, prodStats, clientStats, activeReps: (shifts || []).length, returnCount: (returns || []).length };
+
+  const topProdsHtml = prodStats.slice(0, 6).map(p =>
+    '<tr><td><strong>' + p.name + '</strong> <small>(' + p.sector + ')</small></td><td>' + p.qtySold + ' units</td><td>₹' + p.rev.toFixed(0) + '</td><td><strong>' + p.tier + '</strong></td></tr>'
+  ).join('') || '<tr><td colspan="4">No products yet.</td></tr>';
+
+  const topClientsHtml = clientStats.slice(0, 6).map(c =>
+    '<tr><td><strong>' + c.shop + '</strong> <small>(' + c.type.replace('_', ' ') + ')</small></td><td>' + c.count + ' orders</td><td>₹' + c.vol.toFixed(0) + '</td><td>' + c.outcome + '</td><td><strong>' + c.tier + '</strong></td></tr>'
+  ).join('') || '<tr><td colspan="5">No clients yet.</td></tr>';
+
+  out.innerHTML =
+    '<div class="meta-grid" style="margin-bottom:14px;">' +
+      '<div class="meta-item"><small>Total Sales Volume</small><span>₹' + totalSales.toFixed(2) + '</span></div>' +
+      '<div class="meta-item"><small>Unpaid Credit Dues</small><span>₹' + unpaidDues.toFixed(2) + '</span></div>' +
+      '<div class="meta-item"><small>Active Duty Staff Today</small><span>' + (shifts || []).length + ' Staff</span></div>' +
+      '<div class="meta-item"><small>Expiry/Damage Claims</small><span>' + (returns || []).length + ' Claims</span></div>' +
+    '</div>' +
+    '<div class="grid-2">' +
+      '<div><h4 style="margin:0 0 6px;color:#064e3b;">AI Product Velocity (Good / Average / Bad-Selling)</h4>' +
+      '<table><thead><tr><th>Product</th><th>Sold</th><th>Revenue</th><th>AI Grade</th></tr></thead><tbody>' + topProdsHtml + '</tbody></table></div>' +
+      '<div><h4 style="margin:0 0 6px;color:#064e3b;">AI Retail, Depot & Distributor Ranking</h4>' +
+      '<table><thead><tr><th>Client</th><th>Orders</th><th>Volume</th><th>Visit Tag</th><th>AI Grade</th></tr></thead><tbody>' + topClientsHtml + '</tbody></table></div>' +
     '</div>';
+}
+
+function askAiReportAssistant(e) {
+  e.preventDefault();
+  const q = (document.getElementById('aiChatInput')?.value || '').toLowerCase();
+  const resBox = document.getElementById('aiChatResponse');
+  if (!resBox || !cachedAiMetrics) return;
+
+  if (q.includes('product') || q.includes('selling') || q.includes('bad') || q.includes('good')) {
+    const good = cachedAiMetrics.prodStats.filter(p => p.tier.includes('Good')).map(p => p.name).join(', ') || 'None yet';
+    const bad = cachedAiMetrics.prodStats.filter(p => p.tier.includes('Slow')).map(p => p.name).join(', ') || 'None';
+    resBox.innerHTML = '<strong>AI Product Analysis:</strong><br>• <strong>Good-Selling Products:</strong> ' + good + '<br>• <strong>Slow / Bad-Selling (0 Orders):</strong> ' + bad;
+  } else if (q.includes('retail') || q.includes('distributor') || q.includes('client') || q.includes('depot')) {
+    const topC = cachedAiMetrics.clientStats.slice(0, 3).map(c => c.shop + ' (₹' + c.vol.toFixed(0) + ')').join(', ') || 'None';
+    const slowC = cachedAiMetrics.clientStats.filter(c => c.vol === 0).slice(0, 5).map(c => c.shop).join(', ') || 'None';
+    resBox.innerHTML = '<strong>AI Client & Distributor Analysis:</strong><br>• <strong>Top Performing Outlets:</strong> ' + topC + '<br>• <strong>Zero-Order Outlets Needing Follow-Up:</strong> ' + slowC;
+  } else {
+    resBox.innerHTML = '<strong>Executive Summary:</strong> Total Sales: <strong>₹' + cachedAiMetrics.totalSales.toFixed(2) + '</strong> | Unpaid Credit: <strong>₹' + cachedAiMetrics.unpaidDues.toFixed(2) + '</strong> | Active Duty Staff Today: <strong>' + cachedAiMetrics.activeReps + '</strong>.';
+  }
 }
