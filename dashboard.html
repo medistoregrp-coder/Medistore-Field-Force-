@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#064e3b" />
+  <link rel="manifest" href="manifest.json" />
   <title>Medistore Field Force — Enterprise CRM, HRMS & AI Analytics</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -26,10 +28,10 @@
     <button id="navSales" class="nav-btn active" onclick="showTab('sales')">1. Field Duty, Clients & Hand Bills</button>
     <button id="navProducts" class="nav-btn" onclick="showTab('products')">2. Product Catalog (JPG/PDF)</button>
     <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">3. Live GPS Roadmap & Team</button>
-    <button id="navOps" class="nav-btn hidden" onclick="showTab('ops')">4. Medistore Billing & Logistics</button>
+    <button id="navOps" class="nav-btn hidden" onclick="showTab('ops')">4. Medistore GST Billing & Logistics</button>
     <button id="navStock" class="nav-btn hidden" onclick="showTab('stock')">5. Stock Inventory</button>
     <button id="navHr" class="nav-btn hidden" onclick="showTab('hr')">6. HR Leave, Salary & TA/DA</button>
-    <button id="navReports" class="nav-btn hidden" onclick="showTab('reports')">7. Targets, Returns & AI Manager</button>
+    <button id="navReports" class="nav-btn hidden" onclick="showTab('reports')">7. Targets, Beat Plan & AI Manager</button>
     <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">8. Manage IDs</button>
     <button id="navProfile" class="nav-btn" onclick="showTab('profile')">My Profile</button>
   </div>
@@ -37,12 +39,13 @@
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
-    <!-- TAB 1: FIELD DUTY, FILTERABLE CLIENTS & HAND/FIELD BILLS -->
+    <!-- TAB 1: FIELD DUTY, BEAT PLAN, FILTERABLE CLIENTS & HAND/FIELD BILLS -->
     <div id="tabSales">
       <div id="dutyBanner" class="duty-banner">
         <div>
-          <strong style="font-size:15px;color:#064e3b;">Daily Field Duty & Live GPS Roadmap</strong>
-          <div id="dutyStatusText" style="font-size:12.5px;color:#047857;margin-top:3px;">Checking today's punch-in status...</div>
+          <strong style="font-size:15px;color:#064e3b;">Daily Field Duty, Beat Plan & Live GPS Roadmap</strong>
+          <div id="todayBeatHighlight" style="font-size:12.5px;font-weight:800;color:#065f46;margin-top:3px;">Loading today's scheduled beat...</div>
+          <div id="dutyStatusText" style="font-size:12px;color:#047857;margin-top:2px;">Checking today's punch-in status...</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btnPunchIn" onclick="punchInDuty()" class="btn-punch-in">▶ Start Duty (GPS Punch In)</button>
@@ -86,7 +89,7 @@
               <div class="field"><label>Owner / Key Person Name *</label><input id="pOwnerName" type="text" required /></div>
             </div>
             <div class="row-2">
-              <div class="field"><label>Mobile Number *</label><input id="pPhone" type="text" required /></div>
+              <div class="field"><label>Mobile Number (For WhatsApp) *</label><input id="pPhone" type="text" required /></div>
               <div class="field"><label>Market / Full Address *</label><input id="pAddress" type="text" required /></div>
             </div>
             <div class="row-2">
@@ -230,17 +233,17 @@
       </div>
     </div>
 
-    <!-- TAB 4: MEDISTORE BILLING & LOGISTICS DESK -->
+    <!-- TAB 4: MEDISTORE GST BILLING, CREDIT TRACKER & LOGISTICS DESK -->
     <div id="tabOps" class="hidden">
       <div class="card hidden" id="accountsDeskCard">
         <div class="card-header">
-          <h2>Medistore Official Billing Desk (Accounts, VP & Super Admin Only)</h2>
+          <h2>Medistore GST Billing, Credit-Days & WhatsApp Reminder Desk</h2>
           <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh Queue</button>
         </div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Order & Hand Slip</th><th>Client & GST</th><th>Amount</th><th>Status</th><th>Medistore Bill / Action</th></tr>
+              <tr><th>Order & Hand Slip</th><th>Client & GST</th><th>Amount</th><th>Credit Status</th><th>Issue Bill / WhatsApp / Manual Status</th></tr>
             </thead>
             <tbody id="accountsTable"><tr><td colspan="5">Loading billing queue...</td></tr></tbody>
           </table>
@@ -264,7 +267,7 @@
 
       <div class="card hidden" id="distributorDeskCard">
         <div class="card-header">
-          <h2>Distributor Portal — Assigned Retailers & Billing</h2>
+          <h2>Distributor Portal — Assigned Retailers & WhatsApp Reminders</h2>
           <button class="btn-refresh" onclick="loadOperationsDesk()">↻ Refresh</button>
         </div>
         <div style="overflow-x:auto;">
@@ -384,7 +387,7 @@
       </div>
     </div>
 
-    <!-- TAB 7: SALES TARGETS, B2B EXPIRY/DAMAGE RETURNS & AI REPORT MANAGER -->
+    <!-- TAB 7: SALES TARGETS, WEEKLY BEAT PLAN, B2B RETURNS & AI REPORT MANAGER -->
     <div id="tabReports" class="hidden">
       <div class="card">
         <div class="card-header">
@@ -394,6 +397,42 @@
         <div id="aiReportOutput"></div>
       </div>
 
+      <!-- WEEKLY BEAT PLAN SCHEDULER -->
+      <div class="grid-2">
+        <div class="card hidden" id="beatAssignCard">
+          <h2>Assign Weekly Beat Plan (Monday–Saturday)</h2>
+          <form onsubmit="saveBeatPlan(event)">
+            <div class="row-2">
+              <div class="field"><label>Select Sales Rep / Officer</label><select id="bpRep" required></select></div>
+              <div class="field">
+                <label>Day of Week</label>
+                <select id="bpDay">
+                  <option value="Monday">Monday</option><option value="Tuesday">Tuesday</option>
+                  <option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option>
+                  <option value="Friday">Friday</option><option value="Saturday">Saturday</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>Beat Area / Route *</label><input id="bpArea" type="text" required placeholder="e.g. Sevoke Road & Siliguri Market" /></div>
+              <div class="field"><label>Target Calls</label><input id="bpCalls" type="number" value="12" /></div>
+            </div>
+            <button type="submit" class="btn-primary">Save Beat Schedule</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Assigned Weekly Beat Schedule</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Staff</th><th>Day</th><th>Assigned Beat Area</th><th>Target</th></tr></thead>
+              <tbody id="beatPlansTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- SALES TARGETS & INCENTIVE CALCULATOR -->
       <div class="grid-2">
         <div class="card hidden" id="setTargetCard">
           <h2>Set Junior Sales Target & Scheme (Hierarchy Enforced)</h2>
@@ -422,6 +461,7 @@
         </div>
       </div>
 
+      <!-- RETURNS, EXPIRY & DAMAGE CLAIMS -->
       <div class="grid-2">
         <div class="card hidden" id="submitReturnCard">
           <h2>Log Expiry / Damage Claim (Wholesaler, Distributor & Stockist Only)</h2>
@@ -486,8 +526,11 @@
 
     <!-- TAB 9: MY PROFILE -->
     <div id="tabProfile" class="card hidden">
-      <h2>My Profile</h2>
+      <h2>My Profile & Mobile App Install Guide</h2>
       <div id="myProfileSummary" class="meta-grid"></div>
+      <div class="alert">
+        <strong>Install as Mobile App (Android & iPhone):</strong> Open <strong>crm.tamzgroup.in</strong> in Chrome (Android) or Safari (iPhone), tap the browser menu (⋮ or Share), and choose <strong>"Add to Home Screen"</strong> to install Medistore Field Force as a full-screen app icon.
+      </div>
     </div>
   </div>
 
@@ -521,6 +564,7 @@
   <script src="hr_stock.js"></script>
   <script src="clients.js"></script>
   <script src="analytics_ai.js"></script>
+  <script src="beat_billing.js"></script>
   <script src="catalog_orders.js"></script>
   <script src="app.js"></script>
 </body>
