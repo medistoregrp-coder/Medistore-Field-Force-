@@ -19,10 +19,10 @@
       border-bottom: 3px solid #10b981;
     }
     .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 40px; height: 40px; border-radius: 10px;
+    .avatar-top {
+      width: 44px; height: 44px; border-radius: 12px; object-fit: cover;
       background: #10b981; color: #fff; font-weight: 800; font-size: 20px;
-      display: flex; align-items: center; justify-content: center;
+      display: flex; align-items: center; justify-content: center; border: 2px solid #34d399;
     }
     .brand h1 { margin: 0; font-size: 18px; font-weight: 800; }
     .brand p { margin: 2px 0 0; font-size: 12px; color: #a7f3d0; }
@@ -48,12 +48,17 @@
       background: #f8fafc; color: #064e3b; font-weight: 700; font-size: 13px; cursor: pointer;
     }
     .nav-btn.active { background: #064e3b; color: #ffffff; border-color: #064e3b; }
-    .container { max-width: 1160px; margin: 24px auto; padding: 0 16px; }
+    .container { max-width: 1180px; margin: 24px auto; padding: 0 16px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
     .card {
       background: #ffffff; border: 2px solid #a7f3d0; border-radius: 16px;
       padding: 20px; box-shadow: 0 6px 20px rgba(6, 78, 59, 0.08); margin-bottom: 20px;
     }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      border-bottom: 2px solid #ecfdf5; padding-bottom: 10px; margin-bottom: 14px;
+    }
+    .card-header h2 { margin: 0; font-size: 17px; color: #064e3b; }
     .card h2 { margin: 0 0 14px; font-size: 17px; color: #064e3b; border-bottom: 2px solid #ecfdf5; padding-bottom: 8px; }
     .field { margin-bottom: 12px; }
     label { display: block; font-size: 11px; font-weight: 800; color: #065f46; text-transform: uppercase; margin-bottom: 4px; }
@@ -66,6 +71,10 @@
       background: linear-gradient(135deg, #065f46, #059669); color: #fff; border: none;
       padding: 11px 16px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; width: 100%;
     }
+    .btn-refresh {
+      background: #ecfdf5; color: #065f46; border: 1.5px solid #10b981;
+      padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
     .alert {
       padding: 12px; border-radius: 10px; font-size: 13px; font-weight: 700; margin-bottom: 14px;
       background: #ecfdf5; border: 1.5px solid #10b981; color: #064e3b;
@@ -74,27 +83,71 @@
     .hidden { display: none !important; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th { text-align: left; padding: 10px; background: #ecfdf5; color: #064e3b; font-weight: 800; }
-    td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600; vertical-align: top; }
-    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; display: inline-block; }
+    td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600; vertical-align: middle; }
+    .badge { padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; display: inline-block; }
     .badge.online { background: #dcfce7; color: #166534; border: 1px solid #22c55e; }
     .badge.offline { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
     .badge.disabled { background: #fee2e2; color: #991b1b; }
     .badge.pending { background: #fef3c7; color: #92400e; }
     .badge.completed { background: #dcfce7; color: #166534; }
-    .btn-sm { padding: 5px 10px; border-radius: 6px; border: none; font-size: 11px; font-weight: 700; cursor: pointer; margin-right: 4px; margin-bottom: 4px; }
+    .btn-sm { padding: 6px 10px; border-radius: 6px; border: none; font-size: 11px; font-weight: 700; cursor: pointer; margin-right: 4px; margin-bottom: 4px; }
+    .btn-view { background: #065f46; color: #ffffff; }
     .btn-ok { background: #dcfce7; color: #166534; }
     .btn-warn { background: #fef3c7; color: #92400e; }
     .btn-del { background: #fee2e2; color: #991b1b; }
+    .stat-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    .stat-box {
+      flex: 1; min-width: 140px; padding: 14px; border-radius: 12px;
+      background: #ecfdf5; border: 1.5px solid #6ee7b7;
+    }
+    .stat-box.gray { background: #f8fafc; border-color: #cbd5e1; }
+    .stat-box .num { font-size: 24px; font-weight: 800; color: #064e3b; }
+    .stat-box.gray .num { color: #475569; }
+    .stat-box .lbl { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #047857; }
     .notice-item { background: #ecfdf5; border-left: 4px solid #059669; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
     .notice-item h4 { margin: 0 0 4px; color: #064e3b; font-size: 14px; }
     .notice-item p { margin: 0; font-size: 13px; color: #334155; }
+
+    /* Employee Dossier Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 44, 34, 0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999;
+    }
+    .modal-card {
+      background: #ffffff; border: 2px solid #065f46; border-radius: 20px;
+      width: 100%; max-width: 760px; max-height: 90vh; overflow-y: auto;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
+    }
+    .modal-top {
+      background: linear-gradient(135deg, #022c22, #065f46); color: #fff;
+      padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 14px;
+    }
+    .modal-profile { display: flex; align-items: center; gap: 14px; }
+    .modal-photo {
+      width: 64px; height: 64px; border-radius: 16px; object-fit: cover;
+      background: #10b981; color: #fff; font-size: 26px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; border: 2px solid #a7f3d0;
+    }
+    .modal-body { padding: 20px 24px; }
+    .meta-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 18px;
+    }
+    .meta-item small { display: block; font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; }
+    .meta-item span { font-size: 13px; font-weight: 700; color: #0f172a; }
+    .period-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .period-btn {
+      padding: 7px 14px; border-radius: 8px; border: 1.5px solid #cbd5e1;
+      background: #f8fafc; color: #064e3b; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .period-btn.active { background: #065f46; color: #fff; border-color: #065f46; }
   </style>
 </head>
 <body>
 
   <div class="topbar">
     <div class="brand">
-      <div class="logo">M</div>
+      <div id="topAvatar" class="avatar-top">M</div>
       <div>
         <h1>Medistore Field Force</h1>
         <p id="welcomeText">Loading workspace...</p>
@@ -107,16 +160,17 @@
   </div>
 
   <div class="nav">
-    <button id="navOverview" class="nav-btn active" onclick="showTab('overview')">Work & Field Visits</button>
-    <button id="navTasks" class="nav-btn" onclick="showTab('tasks')">Assigned Tasks & Notices</button>
-    <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">Live HRMS Attendance</button>
+    <button id="navOverview" class="nav-btn active" onclick="showTab('overview')">My Daily Work & Visits</button>
+    <button id="navTasks" class="nav-btn" onclick="showTab('tasks')">Tasks & Notices</button>
+    <button id="navAttendance" class="nav-btn hidden" onclick="showTab('attendance')">Live Availability & Team Reports</button>
     <button id="navTeam" class="nav-btn hidden" onclick="showTab('team')">Create & Manage IDs</button>
+    <button id="navProfile" class="nav-btn" onclick="showTab('profile')">My Work Profile & Photo</button>
   </div>
 
   <div class="container">
     <div id="globalAlert" class="alert hidden"></div>
 
-    <!-- TAB 1: WORK & FIELD VISITS -->
+    <!-- TAB 1: DAILY WORK & VISITS -->
     <div id="tabOverview" class="grid-2">
       <div class="card">
         <h2>Log Daily Work / Field Visit</h2>
@@ -138,7 +192,10 @@
       </div>
 
       <div class="card">
-        <h2 id="visitsTitle">My Logged Work</h2>
+        <div class="card-header">
+          <h2 id="visitsTitle">Recent Work Logs</h2>
+          <button class="btn-refresh" onclick="loadVisits()">↻ Refresh</button>
+        </div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -152,13 +209,13 @@
       </div>
     </div>
 
-    <!-- TAB 2: TASKS & HR/ADMIN ANNOUNCEMENTS -->
+    <!-- TAB 2: TASKS & ANNOUNCEMENTS -->
     <div id="tabTasks" class="grid-2 hidden">
       <div class="card" id="assignTaskCard">
-        <h2>Assign Work to Junior</h2>
+        <h2>Assign Work to Subordinate</h2>
         <form onsubmit="assignTask(event)">
           <div class="field">
-            <label>Select Subordinate / Junior</label>
+            <label>Select Direct Subordinate</label>
             <select id="taskAssignee" required></select>
           </div>
           <div class="field">
@@ -167,7 +224,7 @@
           </div>
           <div class="field">
             <label>Instructions</label>
-            <textarea id="taskDetails" rows="2" placeholder="Details or target notes..."></textarea>
+            <textarea id="taskDetails" rows="2" placeholder="Target details..."></textarea>
           </div>
           <div class="field">
             <label>Due Date</label>
@@ -177,15 +234,15 @@
         </form>
 
         <div id="hrNoticeBox" class="hidden" style="margin-top:24px; border-top:2px solid #ecfdf5; padding-top:16px;">
-          <h2>Post Company Announcement (HR / Admin)</h2>
+          <h2>Post Company Announcement</h2>
           <form onsubmit="postAnnouncement(event)">
             <div class="field">
-              <label>Announcement Headline</label>
+              <label>Headline</label>
               <input id="annTitle" type="text" required placeholder="e.g. Monthly Attendance & TA/DA Cutoff" />
             </div>
             <div class="field">
               <label>Message</label>
-              <textarea id="annMessage" rows="2" required placeholder="Notice for all departments..."></textarea>
+              <textarea id="annMessage" rows="2" required placeholder="Notice for staff..."></textarea>
             </div>
             <button type="submit" class="btn-primary">Publish Notice</button>
           </form>
@@ -210,24 +267,39 @@
       </div>
     </div>
 
-    <!-- TAB 3: LIVE HRMS ATTENDANCE (Seniors, Managers, HR, Admins, VP, Super Admin) -->
+    <!-- TAB 3: LIVE AVAILABILITY & SUBORDINATE WORK REPORTS (Managers, HR, Admins, VP, Super Admin) -->
     <div id="tabAttendance" class="hidden">
       <div class="card">
-        <h2>Live HRMS Presence & Login/Logout Attendance (Subordinates Only)</h2>
+        <div class="card-header">
+          <h2>Team Live Availability & Individual Work Reports</h2>
+          <button class="btn-refresh" onclick="refreshDirectory()">↻ Refresh Live Status</button>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-box">
+            <div id="statOnline" class="num">0</div>
+            <div class="lbl">● Available / Online Now</div>
+          </div>
+          <div class="stat-box gray">
+            <div id="statOffline" class="num">0</div>
+            <div class="lbl">○ Not Available / Offline</div>
+          </div>
+        </div>
+
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Staff Name</th><th>Department / Role</th><th>Live Status</th><th>Last Logged In</th><th>Last Logged Out</th></tr>
+              <tr><th>Staff Member</th><th>Role & Territory</th><th>Availability</th><th>Last Login / Logout</th><th>Work Dossier</th></tr>
             </thead>
             <tbody id="attendanceTable">
-              <tr><td colspan="5">Loading attendance...</td></tr>
+              <tr><td colspan="5">Loading team availability...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- TAB 4: IN-APP ID CREATION & HIERARCHY MAPPING (Super Admin, VP, Local Admin, HR) -->
+    <!-- TAB 4: IN-APP ID CREATION (Super Admin, VP, Local Admin, HR) -->
     <div id="tabTeam" class="grid-2 hidden">
       <div class="card">
         <h2>Issue New Staff / Partner Login ID</h2>
@@ -237,12 +309,20 @@
             <input id="mName" type="text" required placeholder="e.g. Amit Roy" />
           </div>
           <div class="field">
+            <label>Employee / Partner Code</label>
+            <input id="mCode" type="text" placeholder="e.g. EMP-104" />
+          </div>
+          <div class="field">
             <label>Login ID (Email OR 10-Digit Mobile Number)</label>
             <input id="mLoginId" type="text" required placeholder="9832012345 or amit@tamzgroup.in" />
           </div>
           <div class="field">
             <label>Mobile Number (Optional if Email used above)</label>
             <input id="mPhone" type="text" placeholder="e.g. 9832012345" />
+          </div>
+          <div class="field">
+            <label>Territory / HQ / Department</label>
+            <input id="mTerritory" type="text" placeholder="e.g. Siliguri HQ / North Bengal" />
           </div>
           <div class="field">
             <label>Company-Issued Password</label>
@@ -267,10 +347,89 @@
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Name & Login ID</th><th>Role & Reports To</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Name & Login ID</th><th>Role & Reports To</th><th>Availability</th><th>Action</th></tr>
             </thead>
             <tbody id="membersTable">
               <tr><td colspan="4">Loading directory...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: MY WORK PROFILE & PHOTO -->
+    <div id="tabProfile" class="grid-2 hidden">
+      <div class="card">
+        <h2>My Work Profile & Photo</h2>
+        <form onsubmit="saveMyProfile(event)">
+          <div class="field">
+            <label>Full Name</label>
+            <input id="pName" type="text" required />
+          </div>
+          <div class="field">
+            <label>Upload Profile Photo (Max 500 KB)</label>
+            <input id="pPhotoFile" type="file" accept="image/*" onchange="previewPhoto(event)" />
+          </div>
+          <div class="field">
+            <label>Territory / Headquarters</label>
+            <input id="pTerritory" type="text" placeholder="e.g. Siliguri" />
+          </div>
+          <button type="submit" class="btn-primary">Update My Profile</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>My Credentials & Reporting Summary</h2>
+        <div id="myProfileSummary" class="meta-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EMPLOYEE DOSSIER & DAILY/WEEKLY/MONTHLY REPORT MODAL -->
+  <div id="dossierModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeDossier()">
+    <div class="modal-card">
+      <div class="modal-top">
+        <div class="modal-profile">
+          <div id="dPhoto" class="modal-photo">U</div>
+          <div>
+            <h2 id="dName" style="margin:0;font-size:20px;">Employee Name</h2>
+            <p id="dRole" style="margin:4px 0 0;color:#a7f3d0;font-size:13px;font-weight:700;">Role</p>
+          </div>
+        </div>
+        <button onclick="closeDossier()" style="background:#dc2626;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;">✕ Close</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="dMeta" class="meta-grid"></div>
+
+        <div class="period-tabs">
+          <button id="pTabDaily" class="period-btn active" onclick="switchReportPeriod('daily')">Daily Report (Today)</button>
+          <button id="pTabWeekly" class="period-btn" onclick="switchReportPeriod('weekly')">Weekly Report (7 Days)</button>
+          <button id="pTabMonthly" class="period-btn" onclick="switchReportPeriod('monthly')">Monthly Report (30 Days)</button>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-box">
+            <div id="dVisitCount" class="num">0</div>
+            <div class="lbl">Work Logs / Visits</div>
+          </div>
+          <div class="stat-box">
+            <div id="dTaskDone" class="num">0</div>
+            <div class="lbl">Tasks Completed</div>
+          </div>
+          <div class="stat-box gray">
+            <div id="dTaskPending" class="num">0</div>
+            <div class="lbl">Tasks Pending</div>
+          </div>
+        </div>
+
+        <h3 style="margin:0 0 10px;color:#064e3b;font-size:15px;">Detailed Work Log</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Party / Subject</th><th>Location</th><th>Outcome</th></tr>
+            </thead>
+            <tbody id="dVisitsBody">
+              <tr><td colspan="4">Loading report...</td></tr>
             </tbody>
           </table>
         </div>
@@ -284,6 +443,10 @@
     let sb = null;
     let currentProfile = null;
     let visibleProfiles = [];
+    let selectedPhotoBase64 = null;
+    let activeDossierUser = null;
+    let activeDossierVisits = [];
+    let activeDossierTasks = [];
 
     const ROLE_META = {
       super_admin: { label: 'Super Admin', rank: 100 },
@@ -310,11 +473,19 @@
 
     function showTab(tab) {
       document.getElementById('globalAlert').classList.add('hidden');
-      ['overview', 'tasks', 'attendance', 'team'].forEach(t => {
-        document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', tab !== t);
+      ['overview', 'tasks', 'attendance', 'team', 'profile'].forEach(t => {
+        const el = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (el) el.classList.toggle('hidden', tab !== t);
         const nav = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
         if (nav) nav.classList.toggle('active', tab === t);
       });
+    }
+
+    // Real-time availability check: true only if is_online is true AND last_seen_at is within 3 minutes
+    function isReallyAvailable(user) {
+      if (!user || !user.is_online || !user.last_seen_at) return false;
+      const diffMs = Date.now() - new Date(user.last_seen_at).getTime();
+      return diffMs <= 3 * 60 * 1000;
     }
 
     async function logout() {
@@ -324,6 +495,10 @@
       }
       window.location.href = 'index.html';
     }
+
+    window.addEventListener('beforeunload', () => {
+      if (sb) sb.rpc('update_presence', { status_event: 'logout' });
+    });
 
     function populateAllowedRoles(myRole) {
       const myRank = ROLE_META[myRole]?.rank || 0;
@@ -340,11 +515,16 @@
       const selectedNewRole = document.getElementById('mRole').value;
       const targetRank = ROLE_META[selectedNewRole]?.rank || 0;
       const mgrSelect = document.getElementById('mManager');
-
-      // Only show seniors whose rank is strictly higher than the new user's role
       const eligibleSeniors = visibleProfiles.filter(p => (ROLE_META[p.role]?.rank || 0) > targetRank);
       mgrSelect.innerHTML = '<option value="">-- Direct / Higher Authority Default --</option>' +
         eligibleSeniors.map(s => `<option value="${s.id}">${s.full_name} (${ROLE_META[s.role]?.label || s.role})</option>`).join('');
+    }
+
+    async function refreshDirectory() {
+      const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+      visibleProfiles = profiles || [];
+      renderAttendance();
+      renderMembers();
     }
 
     async function boot() {
@@ -366,28 +546,44 @@
       currentProfile = profile;
       const myRank = ROLE_META[profile.role]?.rank || 0;
 
-      // Mark user online in HRMS presence
+      // Mark user online and heartbeat every 45 seconds
       await sb.rpc('update_presence', { status_event: 'login' });
-      setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }); }, 60000);
+      setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }); }, 45000);
 
       const displayId = profile.phone || profile.email;
       document.getElementById('welcomeText').textContent = (profile.full_name || 'User') + ' (' + displayId + ')';
       document.getElementById('roleBadge').textContent = ROLE_META[profile.role]?.label || profile.role;
 
-      // Load all profiles permitted by strict RLS (automatically hides seniors!)
+      if (profile.photo_url) {
+        document.getElementById('topAvatar').innerHTML = `<img src="${profile.photo_url}" style="width:100%;height:100%;border-radius:10px;object-fit:cover;">`;
+      } else {
+        document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
+      }
+
+      // Fill My Profile tab
+      document.getElementById('pName').value = profile.full_name || '';
+      document.getElementById('pTerritory').value = profile.territory || '';
+      document.getElementById('myProfileSummary').innerHTML = `
+        <div class="meta-item"><small>Employee / Partner ID</small><span>${profile.employee_code || '—'}</span></div>
+        <div class="meta-item"><small>Login ID</small><span>${displayId}</span></div>
+        <div class="meta-item"><small>Designation</small><span>${ROLE_META[profile.role]?.label || profile.role}</span></div>
+        <div class="meta-item"><small>Territory / HQ</small><span>${profile.territory || 'General'}</span></div>
+      `;
+
+      // Load profiles permitted by strict RLS (Juniors ONLY get their own row!)
       const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
       visibleProfiles = profiles || [];
 
       const juniors = visibleProfiles.filter(p => p.id !== currentProfile.id);
 
-      // Show Live HRMS Attendance tab to anyone who supervises juniors (Senior Sales & above)
-      if (myRank >= 40) {
+      // Only show Live Availability & Subordinate Reports if user has rank >= 40 OR has assigned juniors
+      if (myRank >= 40 || juniors.length > 0) {
         document.getElementById('navAttendance').classList.remove('hidden');
-        document.getElementById('visitsTitle').textContent = 'Subordinate & Team Work Logs';
+        document.getElementById('visitsTitle').textContent = 'Subordinate & My Work Logs';
         renderAttendance();
       }
 
-      // Show Create & Manage IDs tab to Super Admin, VP, Local Admin, and HR
+      // Only show Create & Manage IDs to Super Admin, VP, Local Admin, and HR
       if (['super_admin', 'vp', 'local_admin', 'hr'].includes(profile.role)) {
         document.getElementById('navTeam').classList.remove('hidden');
         document.getElementById('hrNoticeBox').classList.remove('hidden');
@@ -395,10 +591,10 @@
         renderMembers();
       }
 
-      // Populate Task Assignee dropdown with juniors only
+      // Hide Assign Task form if user has no subordinates
       const taskSelect = document.getElementById('taskAssignee');
       if (juniors.length === 0) {
-        document.getElementById('assignTaskCard').querySelector('form').classList.add('hidden');
+        document.getElementById('assignTaskCard').classList.add('hidden');
       } else {
         taskSelect.innerHTML = juniors.map(j =>
           `<option value="${j.id}">${j.full_name} — ${ROLE_META[j.role]?.label || j.role}</option>`
@@ -411,26 +607,157 @@
     }
 
     function formatTime(ts) {
-      if (!ts) return '—';
+      if (!ts) return 'Never';
       return new Date(ts).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
     }
 
     function renderAttendance() {
       const tbody = document.getElementById('attendanceTable');
       const staff = visibleProfiles.filter(p => p.id !== currentProfile.id);
+
+      let onlineCount = 0;
+      let offlineCount = 0;
+      staff.forEach(s => { if (isReallyAvailable(s)) onlineCount++; else offlineCount++; });
+
+      document.getElementById('statOnline').textContent = onlineCount;
+      document.getElementById('statOffline').textContent = offlineCount;
+
       if (staff.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No subordinates assigned under your hierarchy yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5">No juniors assigned under your reporting line yet.</td></tr>';
         return;
       }
-      tbody.innerHTML = staff.map(s => `
+
+      tbody.innerHTML = staff.map(s => {
+        const avail = isReallyAvailable(s);
+        return `
+          <tr>
+            <td>
+              <strong>${s.full_name || 'User'}</strong>
+              ${s.employee_code ? `<br><small style="color:#047857">${s.employee_code}</small>` : ''}
+            </td>
+            <td>${ROLE_META[s.role]?.label || s.role}<br><small style="color:#64748b">${s.territory || 'General'}</small></td>
+            <td><span class="badge ${avail ? 'online' : 'offline'}">${avail ? '● Available' : '○ Offline'}</span></td>
+            <td>
+              <small>In: ${formatTime(s.last_login_at)}</small><br>
+              <small style="color:#64748b">Out: ${formatTime(s.last_logout_at)}</small>
+            </td>
+            <td>
+              <button class="btn-sm btn-view" onclick="openDossier('${s.id}')">View Profile & Reports</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function openDossier(userId) {
+      const user = visibleProfiles.find(p => p.id === userId);
+      if (!user) return;
+      activeDossierUser = user;
+
+      const avail = isReallyAvailable(user);
+      const loginShown = user.email.endsWith('@mobile.tamzgroup.in')
+        ? (user.phone || user.email.split('@')[0])
+        : (user.phone ? `${user.email} / ${user.phone}` : user.email);
+      const mgr = visibleProfiles.find(p => p.id === user.reports_to);
+
+      const photoBox = document.getElementById('dPhoto');
+      if (user.photo_url) {
+        photoBox.innerHTML = `<img src="${user.photo_url}" style="width:100%;height:100%;border-radius:14px;object-fit:cover;">`;
+      } else {
+        photoBox.textContent = (user.full_name || 'U').charAt(0).toUpperCase();
+      }
+
+      document.getElementById('dName').textContent = user.full_name || 'Staff Member';
+      document.getElementById('dRole').textContent = `${ROLE_META[user.role]?.label || user.role} • ${avail ? '● Available Now' : '○ Offline'}`;
+
+      document.getElementById('dMeta').innerHTML = `
+        <div class="meta-item"><small>Staff / Partner Code</small><span>${user.employee_code || '—'}</span></div>
+        <div class="meta-item"><small>Login ID / Phone</small><span>${loginShown}</span></div>
+        <div class="meta-item"><small>Territory / HQ</small><span>${user.territory || 'General'}</span></div>
+        <div class="meta-item"><small>Reports To</small><span>${mgr ? mgr.full_name : 'Senior Authority'}</span></div>
+        <div class="meta-item"><small>Joined On</small><span>${new Date(user.created_at).toLocaleDateString('en-IN')}</span></div>
+        <div class="meta-item"><small>Last Active</small><span>${formatTime(user.last_seen_at)}</span></div>
+      `;
+
+      document.getElementById('dossierModal').classList.remove('hidden');
+
+      const [vRes, tRes] = await Promise.all([
+        sb.from('daily_visits').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+        sb.from('tasks').select('*').eq('assigned_to', userId)
+      ]);
+
+      activeDossierVisits = vRes.data || [];
+      activeDossierTasks = tRes.data || [];
+      switchReportPeriod('daily');
+    }
+
+    function switchReportPeriod(period) {
+      ['Daily', 'Weekly', 'Monthly'].forEach(p => {
+        document.getElementById('pTab' + p).classList.toggle('active', p.toLowerCase() === period);
+      });
+
+      const now = new Date();
+      const cutoff = new Date();
+      if (period === 'daily') cutoff.setHours(0, 0, 0, 0);
+      else if (period === 'weekly') cutoff.setDate(now.getDate() - 7);
+      else if (period === 'monthly') cutoff.setDate(now.getDate() - 30);
+
+      const filteredVisits = activeDossierVisits.filter(v => new Date(v.created_at) >= cutoff);
+      const filteredTasks = activeDossierTasks.filter(t => new Date(t.created_at) >= cutoff);
+
+      document.getElementById('dVisitCount').textContent = filteredVisits.length;
+      document.getElementById('dTaskDone').textContent = filteredTasks.filter(t => t.status === 'completed').length;
+      document.getElementById('dTaskPending').textContent = filteredTasks.filter(t => t.status !== 'completed').length;
+
+      const tbody = document.getElementById('dVisitsBody');
+      if (filteredVisits.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4">No work logs recorded in this ${period} period.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filteredVisits.map(v => `
         <tr>
-          <td>${s.full_name || 'User'}</td>
-          <td>${ROLE_META[s.role]?.label || s.role}</td>
-          <td><span class="badge ${s.is_online ? 'online' : 'offline'}">${s.is_online ? '● Logged In' : '○ Logged Out'}</span></td>
-          <td>${formatTime(s.last_login_at)}</td>
-          <td>${formatTime(s.last_logout_at)}</td>
+          <td>${v.visit_date || ''}</td>
+          <td>${v.party_name}</td>
+          <td>${v.location || ''}</td>
+          <td>${v.outcome || ''}</td>
         </tr>
       `).join('');
+    }
+
+    function closeDossier() {
+      document.getElementById('dossierModal').classList.add('hidden');
+    }
+
+    function previewPhoto(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 500 * 1024) {
+        notify('Please choose an image smaller than 500 KB.', true);
+        e.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => { selectedPhotoBase64 = reader.result; };
+      reader.readAsDataURL(file);
+    }
+
+    async function saveMyProfile(e) {
+      e.preventDefault();
+      const updates = {
+        full_name: document.getElementById('pName').value.trim(),
+        territory: document.getElementById('pTerritory').value.trim()
+      };
+      if (selectedPhotoBase64) updates.photo_url = selectedPhotoBase64;
+
+      const { error } = await sb.from('user_profiles').update(updates).eq('id', currentProfile.id);
+      if (error) notify(error.message, true);
+      else {
+        notify('Profile & photo updated!');
+        if (selectedPhotoBase64) {
+          document.getElementById('topAvatar').innerHTML = `<img src="${selectedPhotoBase64}" style="width:100%;height:100%;border-radius:10px;object-fit:cover;">`;
+        }
+      }
     }
 
     async function loadVisits() {
@@ -444,7 +771,7 @@
       tbody.innerHTML = data.map(v => `
         <tr>
           <td>${v.visit_date || ''}</td>
-          <td>${nameMap[v.user_id] || 'Staff'}</td>
+          <td>${nameMap[v.user_id] || 'Me'}</td>
           <td>${v.party_name}<br><small style="color:#64748b">${v.location || ''}</small></td>
           <td>${v.outcome || ''}</td>
         </tr>
@@ -462,7 +789,7 @@
       });
       if (error) notify(error.message, true);
       else {
-        notify('Work log saved!');
+        notify('Daily work log saved!');
         e.target.reset();
         loadVisits();
       }
@@ -497,7 +824,7 @@
       tbody.innerHTML = data.map(t => `
         <tr>
           <td>${t.title}<br><small style="color:#64748b">${t.details || ''}</small></td>
-          <td>${nameMap[t.assigned_to] || 'You'}</td>
+          <td>${nameMap[t.assigned_to] || 'Me'}</td>
           <td><span class="badge ${t.status === 'completed' ? 'completed' : 'pending'}">${t.status}</span></td>
           <td>
             ${t.status !== 'completed' ? `<button class="btn-sm btn-ok" onclick="completeTask('${t.id}')">Mark Done</button>` : '✓'}
@@ -545,6 +872,7 @@
       const nameMap = Object.fromEntries(visibleProfiles.map(p => [p.id, p.full_name]));
 
       tbody.innerHTML = visibleProfiles.map(m => {
+        const avail = isReallyAvailable(m);
         const loginShown = m.email.endsWith('@mobile.tamzgroup.in')
           ? (m.phone || m.email.split('@')[0])
           : (m.phone ? `${m.email} / ${m.phone}` : m.email);
@@ -552,11 +880,20 @@
 
         return `
           <tr>
-            <td>${m.full_name || 'User'}<br><small style="color:#64748b">${loginShown}</small></td>
+            <td>
+              <strong>${m.full_name || 'User'}</strong> ${m.employee_code ? `<small style="color:#047857">(${m.employee_code})</small>` : ''}
+              <br><small style="color:#64748b">${loginShown}</small>
+            </td>
             <td>${ROLE_META[m.role]?.label || m.role}<br><small style="color:#047857">Reports to: ${managerName}</small></td>
-            <td><span class="badge ${m.is_active ? 'online' : 'disabled'}">${m.is_active ? 'Active' : 'Disabled'}</span></td>
+            <td>
+              ${!m.is_active
+                ? '<span class="badge disabled">Disabled</span>'
+                : `<span class="badge ${avail ? 'online' : 'offline'}">${avail ? '● Available' : '○ Offline'}</span>`
+              }
+            </td>
             <td>
               ${m.id !== currentProfile.id ? `
+                <button class="btn-sm btn-view" onclick="openDossier('${m.id}')">Dossier</button>
                 <button class="btn-sm btn-warn" onclick="manageMember('${m.id}', 'toggle_active')">${m.is_active ? 'Disable' : 'Enable'}</button>
                 <button class="btn-sm btn-del" onclick="manageMember('${m.id}', 'delete')">Remove</button>
               ` : '<small>You</small>'}
@@ -580,7 +917,9 @@
         new_full_name: document.getElementById('mName').value.trim(),
         new_role: document.getElementById('mRole').value,
         new_phone: document.getElementById('mPhone').value.trim() || null,
-        assign_manager_id: mgrVal || null
+        assign_manager_id: mgrVal || null,
+        new_territory: document.getElementById('mTerritory').value.trim() || null,
+        new_emp_code: document.getElementById('mCode').value.trim() || null
       });
 
       if (error) {
@@ -588,10 +927,7 @@
       } else {
         notify('Account created! They can log in immediately using their Email/Mobile Number and Password.');
         e.target.reset();
-        const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
-        visibleProfiles = profiles || [];
-        renderMembers();
-        renderAttendance();
+        await refreshDirectory();
       }
       btn.disabled = false;
       btn.textContent = 'Create ID & Activate Now';
@@ -603,10 +939,7 @@
       if (error) notify(error.message, true);
       else {
         notify('Member updated.');
-        const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
-        visibleProfiles = profiles || [];
-        renderMembers();
-        renderAttendance();
+        await refreshDirectory();
       }
     }
 
