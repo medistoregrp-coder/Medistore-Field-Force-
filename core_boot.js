@@ -1,7 +1,7 @@
-const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
+const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
-let gpsAutoTimer = null, pendingFieldSelfie = null;
+let gpsAutoTimer = null, pendingFieldSelfie = null, customDivisions = ['Bitly', 'Himalayan Heat', 'Cool It', 'Taras'];
 
 const ROLE_META = {
   super_admin: { label: 'Super Admin', rank: 100 },
@@ -28,6 +28,17 @@ function notify(msg, isError) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// Universal Live Filter for Any Table in Any Tab
+function filterHtmlTable(tbodyId, query) {
+  const tbody = document.getElementById(tbodyId);
+  if (!tbody) return;
+  const q = (query || '').toLowerCase().trim();
+  Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
+    const txt = (tr.textContent || '').toLowerCase();
+    tr.style.display = (!q || txt.includes(q)) ? '' : 'none';
+  });
+}
+
 function showTab(tab) {
   const alertBox = document.getElementById('globalAlert');
   if (alertBox) alertBox.classList.add('hidden');
@@ -38,6 +49,9 @@ function showTab(tab) {
     const nav = document.getElementById('nav' + cap);
     if (nav) nav.classList.toggle('active', tab === t);
   });
+  if (tab === 'sales' && typeof leafletMap !== 'undefined' && leafletMap) {
+    setTimeout(() => leafletMap.invalidateSize(), 200);
+  }
 }
 
 function handleFieldSelfieCapture(e) {
@@ -53,7 +67,9 @@ function handleFieldSelfieCapture(e) {
       canvas.height = img.height * scale;
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       pendingFieldSelfie = canvas.toDataURL('image/jpeg', 0.72);
-      notify('Selfie photo attached & compressed!');
+      const prev = document.getElementById('dutySelfiePreview');
+      if (prev) { prev.src = pendingFieldSelfie; prev.classList.remove('hidden'); }
+      notify('Selfie photo captured & ready! Tap Start Duty or Geo-Tag Visit.');
     };
     img.src = ev.target.result;
   };
@@ -154,7 +170,7 @@ async function boot() {
 
 (function loadSdk() {
   const s = document.createElement('script');
-  s.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+  s.src = 'https://jsdelivr.net';
   s.onload = boot;
   document.head.appendChild(s);
 })();
