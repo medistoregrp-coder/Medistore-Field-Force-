@@ -5,7 +5,7 @@ async function getSmartGeoLocation() {
 function openExternalMapPin(lat, lng) {
   const cleanLat = Number(lat).toFixed(6);
   const cleanLng = Number(lng).toFixed(6);
-  const targetUrl = ['https://www.google', 'com/maps/search/?api=1&query=', cleanLat, '%2C', cleanLng].join('');
+  const targetUrl = ['https://www.google', '.com/maps/search/?api=1&query=', cleanLat, '%2C', cleanLng].join('');
   window.open(targetUrl, '_blank', 'noopener,noreferrer');
 }
 
@@ -18,7 +18,7 @@ function openExternalMapRoute(points) {
   const origin = Number(points[0].lat).toFixed(6) + '%2C' + Number(points[0].lng).toFixed(6);
   const dest = Number(points[points.length - 1].lat).toFixed(6) + '%2C' + Number(points[points.length - 1].lng).toFixed(6);
   const waypoints = points.slice(1, -1).map(p => Number(p.lat).toFixed(6) + '%2C' + Number(p.lng).toFixed(6)).join('%7C');
-  const routeUrl = ['https://www.google', 'com/maps/dir/?api=1&origin=', origin, '&destination=', dest, waypoints ? '&waypoints=' + waypoints : ''].join('');
+  const routeUrl = ['https://www.google', '.com/maps/dir/?api=1&origin=', origin, '&destination=', dest, waypoints ? '&waypoints=' + waypoints : ''].join('');
   window.open(routeUrl, '_blank', 'noopener,noreferrer');
 }
 
@@ -29,7 +29,7 @@ function updateOsmEmbedFrame(lat, lng) {
   const cLng = Number(lng) || 88.3953;
   const delta = 0.015;
   const bbox = (cLng - delta).toFixed(5) + '%2C' + (cLat - delta).toFixed(5) + '%2C' + (cLng + delta).toFixed(5) + '%2C' + (cLat + delta).toFixed(5);
-  frame.src = ['https://www.openstreetmap', 'org/export/embed.html?bbox=', bbox, '&layer=mapnik&marker=', cLat.toFixed(5), '%2C', cLng.toFixed(5)].join('');
+  frame.src = ['https://www.openstreetmap', '.org/export/embed.html?bbox=', bbox, '&layer=mapnik&marker=', cLat.toFixed(5), '%2C', cLng.toFixed(5)].join('');
 }
 
 let currentDisplayedRoutePoints = [];
