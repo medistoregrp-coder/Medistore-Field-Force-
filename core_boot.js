@@ -117,14 +117,8 @@ async function logout() {
 
 async function boot() {
   try {
-    // Clear any stuck old Service Worker caches automatically
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
-    }
-
-    if (!window.supabase) {
-      document.getElementById('welcomeText').textContent = 'Supabase SDK blocked. Refresh page.';
-      return;
     }
 
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -141,7 +135,6 @@ async function boot() {
     document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
     document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
 
-    // Load core lists in parallel with fast timeout protection
     const [profRes, prodRes, partyRes] = await Promise.all([
       sb.from('user_profiles').select('*').order('created_at', { ascending: false }),
       sb.from('products').select('*').eq('is_active', true).order('name'),
@@ -199,8 +192,20 @@ async function boot() {
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', boot);
-} else {
-  boot();
-}
+(function loadSupabaseSdk() {
+  if (window.supabase) { boot(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://' + 'cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
+  s.onload = boot;
+  s.onerror = function() {
+    const s2 = document.createElement('script');
+    s2.src = 'https://' + 'unpkg.com';
+    s2.onload = boot;
+    s2.onerror = function() {
+      const w = document.getElementById('welcomeText');
+      if (w) w.textContent = 'Could not connect to database SDK. Check internet.';
+    };
+    document.head.appendChild(s2);
+  };
+  document.head.appendChild(s);
+})();
