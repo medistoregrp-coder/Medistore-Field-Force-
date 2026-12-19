@@ -3,7 +3,6 @@
   const container = document.querySelector('.container');
   if (!navBar || !container || document.getElementById('navRoadmap')) return;
 
-  // 1. Add dedicated navigation button without touching existing tabs
   const btn = document.createElement('button');
   btn.id = 'navRoadmap';
   btn.className = 'nav-btn';
@@ -11,14 +10,13 @@
   btn.onclick = () => showFullDayRoadmapTab();
   navBar.insertBefore(btn, navBar.children[1] || null);
 
-  // 2. Create isolated tab container
   const tab = document.createElement('div');
   tab.id = 'tabRoadmap';
   tab.className = 'hidden';
   tab.innerHTML =
     '<div class="card">' +
       '<div class="card-header">' +
-        '<h2>Full-Day Travel Road Map (Start → Stops → End & Distance)</h2>' +
+        '<h2>Full-Day Travel Road Map (Anti-Drift Distance & Fraud Audit)</h2>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
           '<select id="rmStaffSelect" onchange="loadFullDayRoadMap()" style="width:200px;padding:6px 10px;"></select>' +
           '<input id="rmDateInput" type="date" onchange="loadFullDayRoadMap()" style="width:150px;padding:6px 10px;" />' +
@@ -26,6 +24,7 @@
           '<button type="button" class="btn-refresh" onclick="loadFullDayRoadMap()">Refresh Trail</button>' +
         '</div>' +
       '</div>' +
+      '<div id="rmFraudBanner" class="alert error hidden"></div>' +
       '<div id="rmSummaryMetrics" class="meta-grid" style="margin-bottom:12px;"></div>' +
       '<div id="rmVisualMapBox" style="margin-bottom:14px;"></div>' +
       '<h3 style="font-size:14px;color:#064e3b;margin-bottom:8px;">Chronological Travel Timeline (Start to Finish)</h3>' +
@@ -49,12 +48,14 @@ function showFullDayRoadmapTab() {
   if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().split('T')[0];
 
   const staffSel = document.getElementById('rmStaffSelect');
-  if (staffSel && staffSel.options.length === 0 && typeof visibleProfiles !== 'undefined') {
+  if (staffSel && typeof visibleProfiles !== 'undefined') {
+    const prevVal = staffSel.value || currentProfile.id;
     staffSel.innerHTML =
       '<option value="' + currentProfile.id + '">My Full-Day Road Map (' + currentProfile.full_name + ')</option>' +
       visibleProfiles.filter(u => u.id !== currentProfile.id && u.role !== 'hr').map(u =>
         '<option value="' + u.id + '">' + u.full_name + ' (' + (ROLE_META[u.role]?.label || u.role) + ')</option>'
       ).join('');
+    staffSel.value = prevVal;
   }
   loadFullDayRoadMap();
 }
@@ -77,9 +78,11 @@ async function loadFullDayRoadMap() {
   const summaryBox = document.getElementById('rmSummaryMetrics');
   const mapBox = document.getElementById('rmVisualMapBox');
   const listBox = document.getElementById('rmTimelineList');
+  const fraudBox = document.getElementById('rmFraudBanner');
   const gBtn = document.getElementById('rmGoogleRouteBtn');
 
-  listBox.innerHTML = 'Loading full-day road map...';
+  fraudBox?.classList.add('hidden');
+  listBox.innerHTML = 'Loading fresh travel data...';
 
   const { data: shifts } = await sb.from('attendance_shifts')
     .select('*')
@@ -100,41 +103,43 @@ async function loadFullDayRoadMap() {
     .in('shift_id', shifts.map(s => s.id))
     .order('recorded_at', { ascending: true });
 
-  // Merge Punch-In, All Breadcrumbs, and Punch-Out into one clean ordered road trail
-  let trail = (crumbs || []).filter(c => c.lat && c.lng).map(c => ({
+  let rawTrail = (crumbs || []).filter(c => c.lat && c.lng).map(c => ({
     lat: Number(c.lat),
     lng: Number(c.lng),
     time: c.recorded_at,
     label: c.label || 'Market Checkpoint',
-    selfie: c.selfie_url || null
+    selfie: c.selfie_url || null,
+    fraud: c.fraud_flag || null
   }));
 
   const firstShift = shifts[0];
   const lastShift = shifts[shifts.length - 1];
 
-  if (trail.length === 0 && firstShift.punch_in_lat && firstShift.punch_in_lng) {
-    trail.push({
+  if (rawTrail.length === 0 && firstShift.punch_in_lat && firstShift.punch_in_lng) {
+    rawTrail.push({
       lat: Number(firstShift.punch_in_lat),
       lng: Number(firstShift.punch_in_lng),
       time: firstShift.punch_in_at,
       label: 'Duty Start (Punch-In)',
-      selfie: firstShift.punch_in_selfie || null
+      selfie: firstShift.punch_in_selfie || null,
+      fraud: null
     });
   }
   if (lastShift.punch_out_at && lastShift.punch_out_lat && lastShift.punch_out_lng) {
-    const alreadyHasEnd = trail.some(t => t.label.toLowerCase().includes('punch-out'));
+    const alreadyHasEnd = rawTrail.some(t => t.label.toLowerCase().includes('punch-out'));
     if (!alreadyHasEnd) {
-      trail.push({
+      rawTrail.push({
         lat: Number(lastShift.punch_out_lat),
         lng: Number(lastShift.punch_out_lng),
         time: lastShift.punch_out_at,
         label: 'Duty End (Punch-Out)',
-        selfie: lastShift.punch_out_selfie || null
+        selfie: lastShift.punch_out_selfie || null,
+        fraud: null
       });
     }
   }
 
-  if (trail.length === 0) {
+  if (rawTrail.length === 0) {
     summaryBox.innerHTML = '';
     mapBox.innerHTML = '';
     gBtn?.classList.add('hidden');
@@ -142,50 +147,76 @@ async function loadFullDayRoadMap() {
     return;
   }
 
-  // Calculate total road distance & duration
-  let totalKm = 0;
-  for (let i = 1; i < trail.length; i++) {
-    totalKm += calcHaversineKm(trail[i - 1].lat, trail[i - 1].lng, trail[i].lat, trail[i].lng);
+  // Filter out stationary indoor GPS jitter (< 0.08 km = 80 meters) & flag impossible speed (> 140 km/h)
+  const cleanTrail = [rawTrail[0]];
+  let validRoadKm = 0;
+  let fraudWarnings = [];
+  if (rawTrail[0].fraud) fraudWarnings.push(rawTrail[0].fraud);
+
+  for (let i = 1; i < rawTrail.length; i++) {
+    const prev = cleanTrail[cleanTrail.length - 1];
+    const curr = rawTrail[i];
+    const segKm = calcHaversineKm(prev.lat, prev.lng, curr.lat, curr.lng);
+    const hrs = Math.max(0.001, (new Date(curr.time) - new Date(prev.time)) / 3600000);
+    const speedKmh = segKm / hrs;
+
+    if (curr.fraud) fraudWarnings.push(curr.fraud);
+    if (segKm > 15 && speedKmh > 140) {
+      fraudWarnings.push('IMPOSSIBLE TRAVEL: Jumped ' + segKm.toFixed(1) + ' km in ' + Math.round(hrs * 60) + ' mins (' + Math.round(speedKmh) + ' km/h — Proxy Login Suspected)');
+      cleanTrail.push(curr);
+      continue;
+    }
+
+    // Only count movement >= 80 meters (0.08 km) so stationary phone = 0.0 km!
+    if (segKm >= 0.08 || i === rawTrail.length - 1) {
+      if (segKm >= 0.08) validRoadKm += segKm;
+      cleanTrail.push(curr);
+    }
   }
-  // Multiply straight-line by 1.25x road factor for realistic Indian road distance
-  const estRoadKm = (totalKm * 1.25).toFixed(1);
-  const startTimeStr = new Date(trail[0].time).toLocaleTimeString('en-IN', { timeStyle: 'short' });
-  const endTimeStr = new Date(trail[trail.length - 1].time).toLocaleTimeString('en-IN', { timeStyle: 'short' });
-  const totalMins = Math.max(0, Math.round((new Date(trail[trail.length - 1].time) - new Date(trail[0].time)) / 60000));
+
+  if (fraudWarnings.length > 0 && fraudBox) {
+    fraudBox.textContent = '⚠️ SECURITY ALERT: ' + fraudWarnings[0];
+    fraudBox.classList.remove('hidden');
+  }
+
+  const startTimeStr = new Date(cleanTrail[0].time).toLocaleTimeString('en-IN', { timeStyle: 'short' });
+  const endTimeStr = new Date(cleanTrail[cleanTrail.length - 1].time).toLocaleTimeString('en-IN', { timeStyle: 'short' });
+  const totalMins = Math.max(0, Math.round((new Date(cleanTrail[cleanTrail.length - 1].time) - new Date(cleanTrail[0].time)) / 60000));
   const hrsStr = Math.floor(totalMins / 60) + 'h ' + (totalMins % 60) + 'm';
+  const staffObj = (visibleProfiles || []).find(u => u.id === uid);
+  const devStatus = staffObj?.bound_device_id ? '🔒 Bound (' + (staffObj.bound_device_info || '1 Phone') + ')' : 'Unbound';
 
   summaryBox.innerHTML =
     '<div class="meta-item"><small>Started At (Origin)</small><span>' + startTimeStr + '</span></div>' +
     '<div class="meta-item"><small>Latest / End Time</small><span>' + endTimeStr + ' (' + hrsStr + ')</span></div>' +
-    '<div class="meta-item"><small>Total Road Stops</small><span>' + trail.length + ' Checkpoints</span></div>' +
-    '<div class="meta-item"><small>Est. Road Travel</small><span>' + estRoadKm + ' km</span></div>';
+    '<div class="meta-item"><small>Verified Travel Distance</small><span>' + validRoadKm.toFixed(1) + ' km ' + (validRoadKm === 0 ? '(Stationary)' : '') + '</span></div>' +
+    '<div class="meta-item"><small>Mobile Hardware Lock</small><span>' + devStatus + '</span></div>';
 
-  // Wire Google Maps Full Multi-Stop Road Directions button
   if (gBtn) {
     gBtn.classList.remove('hidden');
-    gBtn.onclick = () => openExternalMapRoute(trail);
+    gBtn.onclick = () => openExternalMapRoute(cleanTrail);
   }
 
-  // Render embedded OpenStreetMap centered on latest stop
-  const latest = trail[trail.length - 1];
-  const delta = 0.02;
+  const latest = cleanTrail[cleanTrail.length - 1];
+  const delta = 0.015;
   const bbox = (latest.lng - delta).toFixed(5) + '%2C' + (latest.lat - delta).toFixed(5) + '%2C' + (latest.lng + delta).toFixed(5) + '%2C' + (latest.lat + delta).toFixed(5);
   const embedSrc = ['https://www.openstreetmap', '.org/export/embed.html?bbox=', bbox, '&layer=mapnik&marker=', latest.lat.toFixed(5), '%2C', latest.lng.toFixed(5)].join('');
   mapBox.innerHTML = '<iframe src="' + embedSrc + '" style="width:100%;height:320px;border:2px solid #0284c7;border-radius:12px;background:#e2e8f0;" loading="lazy"></iframe>';
 
-  // Build step-by-step road timeline with leg time & distance
-  listBox.innerHTML = trail.map((pt, idx) => {
+  listBox.innerHTML = cleanTrail.map((pt, idx) => {
     const isStart = idx === 0;
-    const isEnd = idx === trail.length - 1 && trail.length > 1;
+    const isEnd = idx === cleanTrail.length - 1 && cleanTrail.length > 1;
     const badgeColor = isStart ? '#059669' : (isEnd ? '#dc2626' : '#2563eb');
     const stepTag = isStart ? 'START' : (isEnd ? 'LATEST / END' : 'STOP #' + (idx + 1));
 
     let legInfo = '';
     if (idx > 0) {
-      const prev = trail[idx - 1];
-      const legMins = Math.max(1, Math.round((new Date(pt.time) - new Date(prev.time)) / 60000));
-      const legKm = (calcHaversineKm(prev.lat, prev.lng, pt.lat, pt.lng) * 1.25).toFixed(1);
-      legInfo = '<div style="font-size:11.5px;color:#64748b;margin:2px 0 6px 14px;">↓ Traveled <strong>' + legKm + ' km</strong> in <strong>' + legMins + ' mins</strong></div>';
+      const prev = cleanTrail[idx - 1];
+      const legMins = Math.max(0, Math.round((new Date(pt.time) - new Date(prev.time)) / 60000));
+      const rawLegKm = calcHaversineKm(prev.lat, prev.lng, pt.lat, pt.lng);
+      const legKm = rawLegKm < 0.08 ? '0.0' : rawLegKm.toFixed(1);
+      legInfo = '<div style="font-size:11.5px;color:#64748b;margin:2px 0 6px 14px;">↓ ' +
+        (legKm === '0.0' ? 'Stationary at same location (' + legMins + ' mins)' : 'Moved <strong>' + legKm + ' km</strong> in <strong>' + legMins + ' mins</strong>') + '</div>';
     }
 
     const selfieBtn = pt.selfie ? ' <button type="button" class="btn-sm btn-view" onclick="openDataUrlInNewTab(\'' + pt.selfie + '\', \'Checkpoint Selfie\')">Selfie</button>' : '';
