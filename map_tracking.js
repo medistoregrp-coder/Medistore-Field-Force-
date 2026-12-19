@@ -9,11 +9,11 @@ function injectLeafletIfMissing() {
       const css = document.createElement('link');
       css.id = 'leafletFallbackCss';
       css.rel = 'stylesheet';
-      css.href = 'https://jsdelivr.net';
+      css.href = 'https://' + 'cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
       document.head.appendChild(css);
     }
     const sc = document.createElement('script');
-    sc.src = 'https://jsdelivr.net';
+    sc.src = 'https://' + 'cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
     sc.onload = () => resolve(typeof L !== 'undefined');
     sc.onerror = () => resolve(false);
     document.head.appendChild(sc);
@@ -204,7 +204,7 @@ async function loadMyLiveRoadmap(targetUserId) {
   if (routeLatLngs.length > 1) L.polyline(routeLatLngs, { color: '#2563eb', weight: 4, opacity: 0.9 }).addTo(leafletLayerGroup);
   if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
   if (mapLink && routeLatLngs.length > 0) {
-    mapLink.href = 'https://google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
+    mapLink.href = 'https://' + 'google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
     mapLink.classList.remove('hidden');
   }
   if (box) {
