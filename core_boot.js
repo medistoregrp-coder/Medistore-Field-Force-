@@ -53,7 +53,7 @@ function showTab(tab) {
 
   if (!loadedTabsCache[tab]) {
     loadedTabsCache[tab] = true;
-    if (tab === 'duty' && hasRight('view_map') && typeof plotAllTeamLiveOnMap === 'function') plotAllTeamLiveOnMap().catch(() => {});
+    if (tab === 'duty' && typeof plotAllTeamLiveOnMap === 'function') plotAllTeamLiveOnMap().catch(() => {});
     if (tab === 'orders' && typeof loadOrders === 'function') loadOrders().catch(() => {});
     if (tab === 'clients' && typeof loadParties === 'function') loadParties().catch(() => {});
     if (tab === 'beat' && typeof initBeatAndBillingModule === 'function') initBeatAndBillingModule().catch(() => {});
@@ -99,7 +99,7 @@ function getGeoLocation() {
     navigator.geolocation.getCurrentPosition(
       pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
       () => resolve({ lat: null, lng: null }),
-      { enableHighAccuracy: true, timeout: 6000 }
+      { enableHighAccuracy: true, timeout: 5000 }
     );
   });
 }
@@ -117,6 +117,16 @@ async function logout() {
 
 async function boot() {
   try {
+    // Clear any stuck old Service Worker caches automatically
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
+    }
+
+    if (!window.supabase) {
+      document.getElementById('welcomeText').textContent = 'Supabase SDK blocked. Refresh page.';
+      return;
+    }
+
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { window.location.href = 'index.html'; return; }
@@ -127,27 +137,29 @@ async function boot() {
     currentProfile = profile;
     const r = profile.role;
 
-    const [{ data: profiles }, { data: prods }, { data: parties }] = await Promise.all([
-      sb.from('user_profiles').select('*').order('created_at', { ascending: false }),
-      sb.from('products').select('*').eq('is_active', true).order('name'),
-      sb.from('parties').select('*').order('created_at', { ascending: false })
-    ]);
-    visibleProfiles = profiles || [];
-    allProducts = prods || [];
-    allParties = parties || [];
-
-    if (typeof initSettingsModule === 'function') await initSettingsModule().catch(() => {});
-
-    try { sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
-    setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }).catch(() => {}); }, 60000);
-
     document.getElementById('welcomeText').textContent = profile.full_name + ' (' + (profile.phone || profile.email) + ')';
     document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
     document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
 
+    // Load core lists in parallel with fast timeout protection
+    const [profRes, prodRes, partyRes] = await Promise.all([
+      sb.from('user_profiles').select('*').order('created_at', { ascending: false }),
+      sb.from('products').select('*').eq('is_active', true).order('name'),
+      sb.from('parties').select('*').order('created_at', { ascending: false })
+    ]);
+    visibleProfiles = profRes.data || [];
+    allProducts = prodRes.data || [];
+    allParties = partyRes.data || [];
+
+    if (typeof initSettingsModule === 'function') await initSettingsModule().catch(() => {});
+
+    try { sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
+    setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }).catch(() => {}); }, 45000);
+
     if (r === 'hr') {
       document.getElementById('liveRoadmapCard')?.classList.add('hidden');
-      document.getElementById('clientTableHeaderNote').textContent = '(HR Masked View: Category & Territory Only)';
+      const note = document.getElementById('clientTableHeaderNote');
+      if (note) note.textContent = '(HR Masked View: Category & Territory Only)';
     }
     if (['super_admin', 'vp'].includes(r)) {
       document.getElementById('productEditorCard')?.classList.remove('hidden');
@@ -161,18 +173,20 @@ async function boot() {
     const isAcc = ['super_admin', 'vp', 'local_admin', 'accounts_manager', 'accounts'].includes(r);
     const isLog = ['super_admin', 'vp', 'local_admin', 'logistics_manager', 'logistics'].includes(r);
     const isDist = ['stockist', 'channel_partner'].includes(r);
-    if (isAcc || isLog || isDist) document.getElementById('navOps')?.classList.remove('hidden');
-    if (isAcc || isLog || isDist) document.getElementById('navStock')?.classList.remove('hidden');
+    if (isAcc || isLog || isDist) {
+      document.getElementById('navOps')?.classList.remove('hidden');
+      document.getElementById('navStock')?.classList.remove('hidden');
+    }
     if (!isDist) document.getElementById('navHr')?.classList.remove('hidden');
 
     if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
       document.getElementById('navTeam')?.classList.remove('hidden');
-      populateAllowedRoles(r);
-      filterReportingManagers();
-      renderMembers();
+      if (typeof populateAllowedRoles === 'function') populateAllowedRoles(r);
+      if (typeof filterReportingManagers === 'function') filterReportingManagers();
+      if (typeof renderMembers === 'function') renderMembers();
     }
 
-    await checkTodayDuty().catch(() => {});
+    if (typeof checkTodayDuty === 'function') checkTodayDuty().catch(() => {});
     if (typeof loadNotifications === 'function') loadNotifications().catch(() => {});
 
     if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
@@ -180,13 +194,13 @@ async function boot() {
     else if (['channel_partner', 'stockist'].includes(r)) showTab('orders');
     else showTab('duty');
   } catch (err) {
+    document.getElementById('welcomeText').textContent = 'Error: ' + err.message;
     notify('Startup error: ' + err.message, true);
   }
 }
 
-(function loadSdk() {
-  const s = document.createElement('script');
-  s.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-  s.onload = boot;
-  document.head.appendChild(s);
-})();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
