@@ -12,14 +12,14 @@
     '<span id="roleBadge" class="role-pill">...</span><button onclick="logout()" class="btn-logout">Sign Out</button></div></div>' +
 
     '<div class="nav" id="mainNavBar">' +
-      '<button id="navDuty" class="nav-btn active" onclick="showTab(\'duty\')">1. Duty & Live GPS Map</button>' +
-      '<button id="navOrders" class="nav-btn" onclick="showTab(\'orders\')">2. Orders & Proforma</button>' +
+      '<button id="navDuty" class="nav-btn active" onclick="showTab(\'duty\')">1. Duty & GPS Check-In</button>' +
+      '<button id="navOrders" class="nav-btn" onclick="showTab(\'orders\')">2. Orders & Distributor Bill</button>' +
       '<button id="navClients" class="nav-btn" onclick="showTab(\'clients\')">3. Clients & Visits</button>' +
       '<button id="navBeat" class="nav-btn" onclick="showTab(\'beat\')">4. Beat & Targets</button>' +
       '<button id="navAi" class="nav-btn" onclick="showTab(\'ai\')">5. AI Insights</button>' +
       '<button id="navProducts" class="nav-btn" onclick="showTab(\'products\')">6. Catalog</button>' +
       '<button id="navAttendance" class="nav-btn hidden" onclick="showTab(\'attendance\')">7. Team Attendance</button>' +
-      '<button id="navOps" class="nav-btn hidden" onclick="showTab(\'ops\')">8. Billing & Logistics</button>' +
+      '<button id="navOps" class="nav-btn hidden" onclick="showTab(\'ops\')">8. Accounts & Logistics</button>' +
       '<button id="navStock" class="nav-btn hidden" onclick="showTab(\'stock\')">9. Stock</button>' +
       '<button id="navHr" class="nav-btn hidden" onclick="showTab(\'hr\')">10. HR & Payroll</button>' +
       '<button id="navTeam" class="nav-btn hidden" onclick="showTab(\'team\')">11. Team 360°</button>' +
@@ -48,7 +48,7 @@
       '<div id="tabSettings" class="hidden"></div>' +
     '</div><div id="modalsRoot"></div>';
 
-  // MODULE 1: DUTY & LIVE TEAM GPS MAP
+  // MODULE 1: DUTY & GPS CHECK-IN + GOOGLE MAPS LINKS (NO HEAVY LEAFLET NEEDED)
   document.getElementById('tabDuty').innerHTML =
     '<div id="dutyBanner" class="duty-banner"><div><strong style="font-size:15px;color:#064e3b;">Daily Field Duty & GPS + Selfie</strong>' +
     '<div id="todayBeatHighlight" style="font-size:12.5px;font-weight:800;color:#065f46;margin-top:3px;">Checking beat...</div>' +
@@ -62,33 +62,33 @@
     '<button id="btnCheckpoint" onclick="recordCheckpoint(\'Market Visit Stop\')" class="btn-checkpoint hidden">Geo-Tag Stop</button>' +
     '<button id="btnPunchOut" onclick="punchOutDuty()" class="btn-punch-out hidden">End Duty</button></div></div>' +
 
-    '<div class="card" id="liveRoadmapCard"><div class="card-header"><h2>Live Team & Route GPS Map</h2>' +
+    '<div class="card" id="liveRoadmapCard"><div class="card-header"><h2>Live Team GPS Checkpoints & Google Maps Pins</h2>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-    '<select id="mapStaffSelector" onchange="loadMyLiveRoadmap(this.value)" style="width:210px;padding:6px 10px;"><option value="ALL_TEAM">All Active Team Live Pins</option></select>' +
-    '<button class="btn-refresh" onclick="plotAllTeamLiveOnMap()">All Team Live</button>' +
-    '<button class="btn-refresh" onclick="plotAllClientsOnRealMap()">All Clients</button>' +
-    '<a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Google Route</a>' +
-    '<button class="btn-refresh" onclick="loadMyLiveRoadmap()">Refresh Map</button></div></div>' +
-    '<div id="realInteractiveMap"></div>' +
-    '<div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Loading live team positions...</div></div>';
+    '<select id="mapStaffSelector" onchange="loadMyLiveRoadmap(this.value)" style="width:210px;padding:6px 10px;"><option value="ALL_TEAM">All Active Team Locations</option></select>' +
+    '<a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Open Route in Google Maps ↗</a>' +
+    '<button class="btn-refresh" onclick="loadMyLiveRoadmap()">Refresh Locations</button></div></div>' +
+    '<div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Loading team GPS checkpoints...</div></div>';
 
-  // MODULE 2: ORDERS & PROFORMA
+  // MODULE 2: ORDERS & DISTRIBUTOR LETTERHEAD BILLING
   document.getElementById('tabOrders').innerHTML =
-    '<div class="grid-2"><div class="card" id="orderFormCard"><h2>Create Order / Distributor Proforma</h2><form onsubmit="submitOrder(event)">' +
-    '<div class="row-2"><div class="field"><label>Active Client</label><select id="oParty" required onchange="updateOrderRate()"></select></div>' +
-    '<div class="field"><label>GST Supply Type</label><select id="oSupplyType"><option value="intra_state">Intra-State (CGST+SGST)</option><option value="inter_state">Inter-State (IGST)</option></select></div></div>' +
-    '<div id="oDistBillingBox" class="kyb-box" style="margin-bottom:10px;"><h4>Distributor Proforma Header (Not Medistore)</h4>' +
-    '<div class="row-2"><div class="field"><label>Distributor Firm</label><input id="oDistIssuerName" type="text" /></div><div class="field"><label>Distributor GSTIN</label><input id="oDistIssuerGst" type="text" /></div></div>' +
-    '<div class="field"><label>Distributor Address</label><input id="oDistIssuerAddr" type="text" /></div></div>' +
-    '<div class="row-2"><div class="field"><label>Product</label><select id="oProduct" onchange="updateOrderRate()"></select></div><div class="field"><label>Qty</label><input id="oQty" type="number" min="1" value="1" onchange="updateOrderRate()" /></div></div>' +
-    '<div class="row-2"><div class="field"><label>Discount (%)</label><input id="oDiscountPct" type="number" step="0.1" min="0" max="100" value="0" oninput="renderOrderCart()" /></div><div class="field"><label>Scheme</label><input id="oScheme" type="text" /></div></div>' +
-    '<div id="orderRoutingPreview" class="alert" style="font-size:12px;">Select client & product.</div>' +
-    '<button type="button" onclick="addItemToOrderCart()" class="btn-checkpoint" style="width:100%;margin-bottom:10px;">+ Add Item to Cart</button>' +
+    '<div class="grid-2"><div class="card" id="orderFormCard"><h2>Collect Order / Distributor Bill</h2><form onsubmit="submitOrder(event)">' +
+    '<div class="row-2"><div class="field"><label>Select Client / Retailer *</label><select id="oParty" required onchange="updateOrderRate()"></select></div>' +
+    '<div class="field"><label>GST Supply Type</label><select id="oSupplyType"><option value="intra_state">Intra-State (CGST + SGST)</option><option value="inter_state">Inter-State (IGST)</option></select></div></div>' +
+
+    '<div id="oDistBillingBox" class="kyb-box" style="margin-bottom:10px;"><h4>Billing Distributor Letterhead (Auto-Assigned or Dummy)</h4>' +
+    '<div class="field"><label>Select Billing Distributor</label><select id="oDistSelect" onchange="onSelectBillingDistributor()"></select></div>' +
+    '<div id="oDistLetterheadPreview" style="font-size:12px;color:#065f46;background:#fff;padding:8px;border-radius:6px;border:1px solid #a7f3d0;"></div></div>' +
+
+    '<div class="row-2"><div class="field"><label>Select Product *</label><select id="oProduct" onchange="updateOrderRate()"></select></div><div class="field"><label>Quantity *</label><input id="oQty" type="number" min="1" value="1" onchange="updateOrderRate()" /></div></div>' +
+    '<div class="row-2"><div class="field"><label>Trade Discount (%)</label><input id="oDiscountPct" type="number" step="0.1" min="0" max="100" value="0" oninput="renderOrderCart()" /></div><div class="field"><label>Scheme / Offer</label><input id="oScheme" type="text" /></div></div>' +
+    '<div id="orderRoutingPreview" class="alert" style="font-size:12px;">Select a client and product to preview rate & GST.</div>' +
+    '<button type="button" onclick="addItemToOrderCart()" class="btn-checkpoint" style="width:100%;margin-bottom:10px;">+ Add Product to Order Cart</button>' +
     '<div style="overflow-x:auto;margin-bottom:10px;border:1px solid #cbd5e1;border-radius:8px;"><table><thead><tr><th>Product</th><th>Qty</th><th>Subtotal</th><th>Del</th></tr></thead><tbody id="orderCartTable"></tbody><tfoot><tr><th colspan="2">Grand Total</th><th colspan="2" id="orderCartGrandTotal">₹0.00</th></tr></tfoot></table></div>' +
-    '<div class="row-2"><div class="field"><label>Hand Slip No.</label><input id="oHandBill" type="text" /></div><div class="field"><label>Notes</label><input id="oNotes" type="text" /></div></div>' +
-    '<button type="submit" class="btn-primary">Confirm Order / Generate Proforma</button></form></div>' +
-    '<div class="card"><div class="card-header"><h2>Recent Orders & Bills</h2><input type="text" placeholder="Filter orders..." oninput="filterHtmlTable(\'ordersTable\', this.value)" style="width:165px;padding:5px 9px;" /></div>' +
-    '<div style="overflow-x:auto;"><table><thead><tr><th>Order</th><th>Client & Scheme</th><th>Bill</th><th>Total</th><th>Action</th></tr></thead><tbody id="ordersTable"></tbody></table></div></div></div>';
+    '<div class="row-2"><div class="field"><label>Hand Slip No.</label><input id="oHandBill" type="text" /></div><div class="field"><label>Order Notes</label><input id="oNotes" type="text" /></div></div>' +
+    '<button type="submit" class="btn-primary">Confirm Order & Generate Bill</button></form></div>' +
+
+    '<div class="card"><div class="card-header"><h2>Recent Orders & Distributor Bills</h2><input type="text" placeholder="Filter orders..." oninput="filterHtmlTable(\'ordersTable\', this.value)" style="width:165px;padding:5px 9px;" /></div>' +
+    '<div style="overflow-x:auto;"><table><thead><tr><th>Order</th><th>Client & Scheme</th><th>Bill Letterhead</th><th>Total</th><th>Action</th></tr></thead><tbody id="ordersTable"></tbody></table></div></div></div>';
 
   // MODULE 3: CLIENTS & VISITS
   document.getElementById('tabClients').innerHTML =
@@ -116,7 +116,7 @@
     '<div class="row-2"><div class="field"><label>Mobile *</label><input id="pPhone" type="text" required /></div><div class="field"><label>Address *</label><input id="pAddress" type="text" required /></div></div>' +
     '<div class="row-2"><div class="field"><label>GST</label><input id="pGst" type="text" /></div><div class="field"><label>FSSAI</label><input id="pFssai" type="text" /></div></div>' +
     '<div id="wholesaleKybBox" class="kyb-box hidden"><h4>Wholesaler / Distributor KYB</h4><div class="row-2"><div class="field"><label>Companies</label><input id="kCompanies" type="text" /></div><div class="field"><label>Warehouse</label><input id="kWarehouse" type="text" /></div></div><div class="row-2"><div class="field"><label>Turnover</label><input id="kTurnover" type="text" /></div><div class="field"><label>Trade Lic</label><input id="kTradeLic" type="text" /></div></div><div class="row-2"><div class="field"><label>Credit Limit</label><input id="kCredit" type="number" /></div><div class="field"><label>Discount %</label><input id="kDiscount" type="number" step="0.1" /></div></div><div class="row-2"><div class="field"><label>Payment Terms</label><input id="kPayment" type="text" /></div><div class="field"><label>Transport</label><input id="kTransport" type="text" /></div></div><div class="field"><label>Bank Details</label><input id="kBank" type="text" /></div></div>' +
-    '<div class="field"><label>Remarks</label><input id="pRemarks" type="text" /></div><button type="submit" id="savePartyBtn" class="btn-primary">Save Client with GPS</button></form></div>';
+    '<div class="field"><label>Remarks</label><input id="pRemarks" type="text" /></div><button type="submit" id="savePartyBtn" class="btn-primary">Save Client</button></form></div>';
 
   // MODULE 4: BEAT PLANNER & SALES TARGETS
   document.getElementById('tabBeat').innerHTML =
@@ -149,11 +149,11 @@
   // MODULE 11: TEAM 360° & STAFF DIRECTORY
   document.getElementById('tabTeam').innerHTML =
     '<div class="grid-2"><div class="card"><h2>Issue New Staff / Distributor Login ID</h2><form onsubmit="createMember(event)">' +
-    '<div class="field"><label>Full Name / Firm *</label><input id="mName" type="text" required /></div>' +
-    '<div class="row-2"><div class="field"><label>Emp / Partner Code</label><input id="mCode" type="text" /></div><div class="field"><label>Territory / HQ</label><input id="mTerritory" type="text" /></div></div>' +
+    '<div class="field"><label>Full Name / Distributor Firm *</label><input id="mName" type="text" required /></div>' +
+    '<div class="row-2"><div class="field"><label>Emp / Partner Code</label><input id="mCode" type="text" /></div><div class="field"><label>Territory / Distributor Address & GST</label><input id="mTerritory" type="text" placeholder="e.g. Thangal Bazar Imphal | GST: 14AAB..." /></div></div>' +
     '<div class="row-2"><div class="field"><label>Login ID (Email or Mobile) *</label><input id="mLoginId" type="text" required /></div><div class="field"><label>Password *</label><input id="mPass" type="text" required minlength="6" /></div></div>' +
     '<div class="row-2"><div class="field"><label>Role</label><select id="mRole" onchange="filterReportingManagers()"></select></div><div class="field"><label>Primary Senior</label><select id="mManager"></select></div></div>' +
-    '<div class="row-2"><div class="field"><label>2nd Manager</label><select id="mCoManager"></select></div><div class="field"><label>Assigned Partner</label><select id="mPairedPartner"></select></div></div>' +
+    '<div class="row-2"><div class="field"><label>2nd Manager</label><select id="mCoManager"></select></div><div class="field"><label>Assigned Distributor (For Rep Billing)</label><select id="mPairedPartner"></select></div></div>' +
     '<button type="submit" id="createMemberBtn" class="btn-primary">Create ID & Activate</button></form></div>' +
     '<div class="card"><div class="card-header"><h2>Staff & Partner Directory (Click 360° / Promote)</h2><input type="text" placeholder="Filter staff..." oninput="filterHtmlTable(\'membersTable\', this.value)" style="width:165px;padding:5px 9px;" /></div>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Name & ID</th><th>Role & Reporting</th><th>Status</th><th>Action</th></tr></thead><tbody id="membersTable"></tbody></table></div></div></div>';
@@ -173,7 +173,7 @@
     '<div id="myProfileSummary" class="meta-grid"></div>' +
     '<h3 style="margin:14px 0 8px;font-size:14px;color:#064e3b;">My Promotion & Role History</h3><div id="myPromotionTimeline"></div>';
 
-  // MODALS (CLIENT 360° & EMPLOYEE 360°)
+  // MODALS
   document.getElementById('modalsRoot').innerHTML =
     '<div id="partyModal" class="modal-backdrop hidden" onclick="if(event.target===this) closePartyModal()"><div class="modal-card"><div class="modal-top"><div><h2 id="pmTitle" style="margin:0;font-size:18px;">Client Details</h2><p id="pmSub" style="margin:3px 0 0;font-size:12px;color:#a7f3d0;">360° Record</p></div><button onclick="closePartyModal()" class="btn-logout">Close</button></div>' +
     '<div class="modal-body"><div id="pmDetailsGrid" class="meta-grid"></div><div id="managerTransferBox" class="kyb-box hidden"><h4>Reassign or Remove Client</h4><div class="row-2"><select id="transferRepSelect"></select><button type="button" onclick="confirmPartyTransfer()" class="btn-primary">Assign</button></div>' +
@@ -183,8 +183,8 @@
     '<div class="modal-body"><div id="emDetailsGrid" class="meta-grid"></div><h4 style="margin:10px 0 6px;font-size:13px;color:#064e3b;">Promotion History</h4><div id="emPromoHistory" style="margin-bottom:14px;"></div>' +
     '<div id="emPromoteBox" class="kyb-box hidden"><h4>Promote / Reassign Dual Reporting / Assign Partner</h4><form onsubmit="saveEmployeePromotion(event)">' +
     '<div class="row-2"><div class="field"><label>New Role</label><select id="emNewRole"></select></div><div class="field"><label>Primary Senior</label><select id="emNewManager"></select></div></div>' +
-    '<div class="row-2"><div class="field"><label>2nd Manager</label><select id="emNewCoManager"></select></div><div class="field"><label>Assigned Partner</label><select id="emNewPartner"></select></div></div>' +
-    '<div class="row-2"><div class="field"><label>Territory</label><input id="emNewTerritory" type="text" /></div><div class="field"><label>Remark</label><input id="emPromoNote" type="text" /></div></div>' +
+    '<div class="row-2"><div class="field"><label>2nd Manager</label><select id="emNewCoManager"></select></div><div class="field"><label>Assigned Distributor</label><select id="emNewPartner"></select></div></div>' +
+    '<div class="row-2"><div class="field"><label>Territory / Address & GST</label><input id="emNewTerritory" type="text" /></div><div class="field"><label>Remark</label><input id="emPromoNote" type="text" /></div></div>' +
     '<button type="submit" class="btn-primary">Save Update</button></form></div></div></div></div>';
 })();
 
