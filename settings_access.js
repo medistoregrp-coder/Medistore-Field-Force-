@@ -15,14 +15,26 @@ const ALL_PERMS = [
   { key: 'approve_bill', label: 'Approve Bills' },
   { key: 'manage_stock', label: 'Manage Stock' },
   { key: 'manage_team', label: 'Manage Team' },
-  { key: 'export_csv', label: 'Export CSV' }
+  { key: 'export_csv', label: 'Download CSV (VP/Super)' }
 ];
+
+const TEAM_ADMIN_ROLES = ['super_admin', 'vp', 'local_admin', 'hr'];
+const EXPORT_ADMIN_ROLES = ['super_admin', 'vp'];
+
+function isPermLocked(roleKey, permKey) {
+  if (roleKey === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(permKey)) return true;
+  if (permKey === 'manage_team' && !TEAM_ADMIN_ROLES.includes(roleKey)) return true;
+  if (permKey === 'export_csv' && !EXPORT_ADMIN_ROLES.includes(roleKey)) return true;
+  return false;
+}
 
 function hasRight(permKey) {
   if (!currentProfile) return false;
   const r = currentProfile.role;
   if (r === 'super_admin' || r === 'vp') return true;
-  if (r === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(permKey)) return false;
+  if (permKey === 'manage_team') return TEAM_ADMIN_ROLES.includes(r);
+  if (permKey === 'export_csv') return EXPORT_ADMIN_ROLES.includes(r);
+  if (isPermLocked(r, permKey)) return false;
 
   const userOv = appSettings.user_overrides?.[currentProfile.id];
   if (userOv && typeof userOv[permKey] === 'boolean') return userOv[permKey];
@@ -30,12 +42,11 @@ function hasRight(permKey) {
   const roleVal = appSettings.role_rights?.[r]?.[permKey];
   if (typeof roleVal === 'boolean') return roleVal;
 
-  // Safe defaults if not yet saved
   if (['regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r)) {
     return ['view_duty', 'view_map', 'create_order', 'view_clients', 'view_ai'].includes(permKey);
   }
   if (r === 'hr') return ['manage_team', 'view_clients'].includes(permKey);
-  if (['accounts_manager', 'accounts'].includes(r)) return ['approve_bill', 'manage_stock', 'export_csv'].includes(permKey);
+  if (['accounts_manager', 'accounts'].includes(r)) return ['approve_bill', 'manage_stock'].includes(permKey);
   if (['logistics_manager', 'logistics'].includes(r)) return ['manage_stock'].includes(permKey);
   if (['channel_partner', 'stockist'].includes(r)) return ['create_order', 'view_clients', 'manage_stock'].includes(permKey);
   return false;
@@ -51,13 +62,16 @@ async function initSettingsModule() {
     appSettings.user_overrides = data.user_overrides || {};
   }
 
-  // Enforce tab visibility based on granular rights
   if (!hasRight('view_duty')) document.getElementById('navDuty')?.classList.add('hidden');
   if (!hasRight('create_order')) document.getElementById('navOrders')?.classList.add('hidden');
   if (!hasRight('view_clients')) document.getElementById('navClients')?.classList.add('hidden');
   if (!hasRight('view_ai')) document.getElementById('navAi')?.classList.add('hidden');
   if (!appSettings.access_config.enable_ai_chat) document.getElementById('aiChatBox')?.classList.add('hidden');
   if (!appSettings.access_config.enable_mfg) document.getElementById('navMfg')?.classList.add('hidden');
+
+  if (!EXPORT_ADMIN_ROLES.includes(currentProfile.role)) {
+    document.getElementById('btnAdminExportClients')?.classList.add('hidden');
+  }
 
   const maxDiscEl = document.getElementById('oDiscountPct');
   if (maxDiscEl && !['super_admin', 'vp'].includes(currentProfile.role)) {
@@ -80,8 +94,9 @@ function buildSettingsHtml() {
   const matrixRows = roles.map(rk => {
     const label = ROLE_META[rk]?.label || rk;
     const cells = ALL_PERMS.map(p => {
-      const locked = (rk === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(p.key));
-      return '<td style="text-align:center;"><input type="checkbox" style="width:auto;" id="perm_' + rk + '_' + p.key + '" ' + (locked ? 'disabled title="Locked by Compliance"' : '') + ' /></td>';
+      const locked = isPermLocked(rk, p.key);
+      const checkedByDefault = (rk === 'hr' && p.key === 'manage_team') ? 'checked' : '';
+      return '<td style="text-align:center;"><input type="checkbox" style="width:auto;" id="perm_' + rk + '_' + p.key + '" ' + checkedByDefault + ' ' + (locked ? 'disabled title="Locked by Security Policy"' : '') + ' /></td>';
     }).join('');
     return '<tr><td><strong>' + label + '</strong></td>' + cells + '</tr>';
   }).join('');
@@ -109,12 +124,12 @@ function buildSettingsHtml() {
     '</div></div>' +
 
     '<div class="card"><h2>3. Team Role Permissions Matrix</h2>' +
-    '<p style="font-size:12px;color:#475569;">Configure module access by team role (HR GPS & Billing stay locked OFF).</p>' +
+    '<p style="font-size:12px;color:#475569;">Only Super Admin, VP, Local Admin & HR can Add/Remove Team. Only VP & Super Admin can Download CSV Data.</p>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Team Role</th>' + ALL_PERMS.map(p => '<th style="text-align:center;">' + p.label + '</th>').join('') + '</tr></thead>' +
     '<tbody>' + matrixRows + '</tbody></table></div></div>' +
 
     '<div class="card"><h2>4. Individual Team Member Access Override</h2>' +
-    '<p style="font-size:12px;color:#475569;">Select any individual staff member to customize their exact module permissions:</p>' +
+    '<p style="font-size:12px;color:#475569;">Select any individual staff member to customize their allowed tabs:</p>' +
     '<div class="field"><label>Select Team Member</label><select id="cfgUserSelect" onchange="loadUserOverrideCheckboxes()"></select></div>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:12px;background:#f8fafc;border-radius:10px;border:1px solid #cbd5e1;">' + userChecks + '</div>' +
     '<button type="button" class="btn-primary" style="margin-top:14px;" onclick="saveAllSettings()">Save All Settings, Role Rights & User Access</button></div>';
@@ -159,8 +174,10 @@ function loadUserOverrideCheckboxes() {
     const cb = document.getElementById('uov_' + p.key);
     if (!cb) return;
     if (!member) { cb.checked = false; cb.disabled = true; return; }
-    const locked = (member.role === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(p.key));
+    const locked = isPermLocked(member.role, p.key);
     cb.disabled = locked;
+    if (p.key === 'manage_team') { cb.checked = TEAM_ADMIN_ROLES.includes(member.role); return; }
+    if (p.key === 'export_csv') { cb.checked = EXPORT_ADMIN_ROLES.includes(member.role); return; }
     const ov = appSettings.user_overrides?.[uid];
     if (ov && typeof ov[p.key] === 'boolean') cb.checked = ov[p.key];
     else cb.checked = Boolean(appSettings.role_rights?.[member.role]?.[p.key]);
@@ -173,16 +190,21 @@ async function saveAllSettings() {
   roles.forEach(rk => {
     newRights[rk] = {};
     ALL_PERMS.forEach(p => {
+      if (p.key === 'manage_team') { newRights[rk][p.key] = TEAM_ADMIN_ROLES.includes(rk); return; }
+      if (p.key === 'export_csv') { newRights[rk][p.key] = EXPORT_ADMIN_ROLES.includes(rk); return; }
       const cb = document.getElementById('perm_' + rk + '_' + p.key);
       newRights[rk][p.key] = cb && !cb.disabled ? cb.checked : false;
     });
   });
 
   const uid = document.getElementById('cfgUserSelect')?.value;
+  const member = (visibleProfiles || []).find(u => u.id === uid);
   const newOverrides = Object.assign({}, appSettings.user_overrides || {});
-  if (uid) {
+  if (uid && member) {
     newOverrides[uid] = {};
     ALL_PERMS.forEach(p => {
+      if (p.key === 'manage_team') { newOverrides[uid][p.key] = TEAM_ADMIN_ROLES.includes(member.role); return; }
+      if (p.key === 'export_csv') { newOverrides[uid][p.key] = EXPORT_ADMIN_ROLES.includes(member.role); return; }
       const cb = document.getElementById('uov_' + p.key);
       newOverrides[uid][p.key] = cb && !cb.disabled ? cb.checked : false;
     });
