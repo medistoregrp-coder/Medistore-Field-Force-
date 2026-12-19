@@ -3,7 +3,11 @@ async function getSmartGeoLocation() {
 }
 
 function buildGooglePinUrl(lat, lng) {
-  return 'https://google.com' + encodeURIComponent(lat + ',' + lng);
+  return 'https://' + 'google.com' + encodeURIComponent(lat + ',' + lng);
+}
+
+function buildGoogleRouteUrl(points) {
+  return 'https://' + 'google.com' + points.map(c => c.lat + ',' + c.lng).join('/');
 }
 
 function updateOsmEmbedFrame(lat, lng) {
@@ -13,7 +17,7 @@ function updateOsmEmbedFrame(lat, lng) {
   const cLng = Number(lng) || 88.3953;
   const delta = 0.015;
   const bbox = (cLng - delta).toFixed(5) + '%2C' + (cLat - delta).toFixed(5) + '%2C' + (cLng + delta).toFixed(5) + '%2C' + (cLat + delta).toFixed(5);
-  frame.src = 'https://openstreetmap.org' + bbox + '&layer=mapnik&marker=' + cLat.toFixed(5) + '%2C' + cLng.toFixed(5);
+  frame.src = 'https://' + 'www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&layer=mapnik&marker=' + cLat.toFixed(5) + '%2C' + cLng.toFixed(5);
 }
 
 async function loadMyLiveRoadmap(targetUserId) {
@@ -124,9 +128,7 @@ async function loadMyLiveRoadmap(targetUserId) {
   updateOsmEmbedFrame(latest.lat, latest.lng);
 
   if (mapLink) {
-    mapLink.href = valid.length > 1
-      ? 'https://google.com' + valid.map(c => c.lat + ',' + c.lng).join('/')
-      : buildGooglePinUrl(latest.lat, latest.lng);
+    mapLink.href = valid.length > 1 ? buildGoogleRouteUrl(valid) : buildGooglePinUrl(latest.lat, latest.lng);
     mapLink.classList.remove('hidden');
   }
 
