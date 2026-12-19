@@ -1,5 +1,6 @@
 let mfgMaterialsList = [];
 let mfgBomList = [];
+let mfgBatchesCache = [];
 
 function canAccessVpManufacturing() {
   return currentProfile && ['vp', 'super_admin'].includes(currentProfile.role);
@@ -18,7 +19,7 @@ async function initManufacturingModule() {
   }
 
   navBtn.classList.remove('hidden');
-  navBtn.textContent = '12. Manufacturing & Costing (VP)';
+  navBtn.textContent = '12. Manufacturing & Cost Sheet';
   tabDiv.className = 'hidden';
 
   tabDiv.innerHTML =
@@ -29,7 +30,7 @@ async function initManufacturingModule() {
         '<form onsubmit="saveMfgMaterial(event)">' +
           '<div class="row-2">' +
             '<div class="field"><label>Item Category *</label><select id="mmType"><option value="raw_material">Raw Material (Ingredient / Base)</option><option value="packaging">Packaging (Carton / Bottle / Label / Box)</option></select></div>' +
-            '<div class="field"><label>Material / Carton Name *</label><input id="mmName" type="text" placeholder="e.g. Master Corrugated Carton (12-Pack)" required /></div>' +
+            '<div class="field"><label>Material / Carton Name *</label><input id="mmName" type="text" placeholder="e.g. Master Carton (12-Pack)" required /></div>' +
           '</div>' +
           '<div class="row-2">' +
             '<div class="field"><label>Unit *</label><select id="mmUnit"><option value="pcs">Pieces (pcs)</option><option value="kg">Kilograms (kg)</option><option value="gm">Grams (gm)</option><option value="ltr">Liters (ltr)</option><option value="ml">Milliliters (ml)</option><option value="roll">Rolls (roll)</option><option value="box">Boxes (box)</option></select></div>' +
@@ -66,31 +67,43 @@ async function initManufacturingModule() {
       '</div>' +
     '</div>' +
 
-    // 3. Full Manufacturing Costing, Transport & Profit Simulator + Batch Runner
+    // 3. Full Itemized Cost Sheet & Batch Production
     '<div class="card">' +
-      '<h2>3. Full Manufacturing Cost Analysis, Transport & Batch Production</h2>' +
+      '<h2>3. Full Itemized Cost Sheet, Transport & Profit Analysis (VP & Super Admin Only)</h2>' +
       '<form onsubmit="runAndSaveMfgBatch(event)">' +
         '<div class="row-2">' +
-          '<div class="field"><label>Finished Product *</label><select id="mcProductSelect" onchange="recalcFullMfgCost()"></select></div>' +
+          '<div class="field"><label>Finished Product *</label><select id="mcProductSelect" onchange="recalcFullMfgCost(true)"></select></div>' +
           '<div class="field"><label>Batch No. *</label><input id="mcBatchNo" type="text" placeholder="e.g. BATCH-2026-01" required /></div>' +
         '</div>' +
         '<div class="row-2">' +
-          '<div class="field"><label>Batch Production Qty (Units) *</label><input id="mcUnits" type="number" min="1" value="100" oninput="recalcFullMfgCost()" required /></div>' +
-          '<div class="field"><label>Labor, Power & Factory Overhead / Unit (₹)</label><input id="mcLaborPerUnit" type="number" step="0.01" min="0" value="0" oninput="recalcFullMfgCost()" /></div>' +
+          '<div class="field"><label>Batch Production Qty (Units) *</label><input id="mcUnits" type="number" min="1" value="100" oninput="recalcFullMfgCost(false)" required /></div>' +
+          '<div class="field"><label>Labor, Power & Factory Overhead / Unit (₹)</label><input id="mcLaborPerUnit" type="number" step="0.01" min="0" value="0" oninput="recalcFullMfgCost(false)" /></div>' +
         '</div>' +
         '<div class="row-2">' +
-          '<div class="field"><label>Transport / Freight Cost / Unit (₹)</label><input id="mcTransportPerUnit" type="number" step="0.01" min="0" value="0" oninput="recalcFullMfgCost()" /></div>' +
-          '<div class="field"><label>Selling Price / Unit (₹) (Distributor / Net Rate)</label><input id="mcSellingPerUnit" type="number" step="0.01" min="0" value="0" oninput="recalcFullMfgCost()" /></div>' +
+          '<div class="field"><label>Transport / Freight Cost / Unit (₹)</label><input id="mcTransportPerUnit" type="number" step="0.01" min="0" value="0" oninput="recalcFullMfgCost(false)" /></div>' +
+          '<div class="field"><label>Selling Price / Unit (₹) (Net Rate)</label><input id="mcSellingPerUnit" type="number" step="0.01" min="0" value="0" oninput="recalcFullMfgCost(false)" /></div>' +
         '</div>' +
-        '<div id="fullCostBreakdownGrid" class="meta-grid" style="margin:12px 0;"></div>' +
+
+        // Live Itemized Cost Sheet Table
+        '<div class="kyb-box" style="margin:12px 0;">' +
+          '<h4>Live Applicable Cost Sheet (What & How Much Cost Applies)</h4>' +
+          '<div style="overflow-x:auto;">' +
+            '<table><thead><tr><th>Cost Head / Applicable Material</th><th>Qty Per Unit</th><th>Rate</th><th>Cost / Unit (₹)</th><th>Total Batch Cost (₹)</th></tr></thead>' +
+            '<tbody id="liveItemizedCostSheetBody"></tbody></table>' +
+          '</div>' +
+          '<div id="fullCostBreakdownGrid" class="meta-grid" style="margin-top:12px;"></div>' +
+        '</div>' +
+
         '<div class="row-2">' +
           '<div class="field"><label>Auto-Deduct RM & Cartons from Stock?</label><select id="mcDeductStock"><option value="yes">Yes — Deduct Used RM & Cartons from Stock</option><option value="no">No — Cost Simulation Only</option></select></div>' +
-          '<div class="field"><label>Production Notes</label><input id="mcNotes" type="text" /></div>' +
+          '<div class="field"><label>Production / Cost Sheet Notes</label><input id="mcNotes" type="text" /></div>' +
         '</div>' +
-        '<button type="submit" class="btn-primary">Record Production Batch & Save Cost Sheet</button>' +
+        '<button type="submit" class="btn-primary">Save Batch & Lock Cost Sheet</button>' +
       '</form>' +
-      '<div style="overflow-x:auto;margin-top:14px;">' +
-        '<table><thead><tr><th>Batch & Product</th><th>Qty</th><th>RM + Pkg / Unit</th><th>Labor + Transport</th><th>Total Mfg Cost</th><th>Selling Price</th><th>Net Profit / Unit</th></tr></thead>' +
+
+      '<h3 style="margin:18px 0 8px;font-size:14px;color:#064e3b;">Saved Production Cost Sheets</h3>' +
+      '<div style="overflow-x:auto;">' +
+        '<table><thead><tr><th>Batch & Product</th><th>Qty</th><th>RM + Pkg / Unit</th><th>Labor + Transport</th><th>Total Cost / Unit</th><th>Selling Price</th><th>Net Profit / Unit</th><th>Cost Sheet</th></tr></thead>' +
         '<tbody id="mfgBatchesTable"></tbody></table>' +
       '</div>' +
     '</div>';
@@ -103,13 +116,13 @@ async function loadAllMfgData() {
   const [{ data: mats }, { data: boms }, { data: batches }] = await Promise.all([
     sb.from('mfg_materials').select('*').order('material_type').order('name'),
     sb.from('mfg_product_bom').select('*'),
-    sb.from('mfg_cost_batches').select('*').order('created_at', { ascending: false }).limit(30)
+    sb.from('mfg_cost_batches').select('*').order('created_at', { ascending: false }).limit(40)
   ]);
   mfgMaterialsList = mats || [];
   mfgBomList = boms || [];
+  mfgBatchesCache = batches || [];
 
-  // Populate dropdowns
-  const prodOpts = (allProducts || []).map(p => '<option value="' + p.id + '">' + p.name + ' (Sell: ₹' + p.distributor_rate + ')</option>').join('');
+  const prodOpts = (allProducts || []).map(p => '<option value="' + p.id + '">' + p.name + ' (Catalog Sell: ₹' + p.distributor_rate + ')</option>').join('');
   if (document.getElementById('bomProductSelect')) document.getElementById('bomProductSelect').innerHTML = prodOpts;
   if (document.getElementById('mcProductSelect')) document.getElementById('mcProductSelect').innerHTML = prodOpts;
 
@@ -118,7 +131,6 @@ async function loadAllMfgData() {
   ).join('');
   if (document.getElementById('bomMaterialSelect')) document.getElementById('bomMaterialSelect').innerHTML = matOpts;
 
-  // Render RM & Packaging Stock Table
   const matTbody = document.getElementById('mfgMaterialsTable');
   if (matTbody) {
     matTbody.innerHTML = mfgMaterialsList.map(m => {
@@ -132,27 +144,23 @@ async function loadAllMfgData() {
     }).join('') || '<tr><td colspan="6">No Raw Materials or Cartons added yet.</td></tr>';
   }
 
-  // Render Production Cost History
   const prodMap = Object.fromEntries((allProducts || []).map(p => [p.id, p.name]));
   const batchTbody = document.getElementById('mfgBatchesTable');
   if (batchTbody) {
-    batchTbody.innerHTML = (batches || []).map(b => {
+    batchTbody.innerHTML = mfgBatchesCache.map(b => {
       const rmPkg = (Number(b.rm_cost_per_unit) + Number(b.pkg_cost_per_unit)).toFixed(2);
       const labTr = (Number(b.labor_overhead_per_unit) + Number(b.transport_cost_per_unit)).toFixed(2);
       const profColor = Number(b.net_profit_per_unit) >= 0 ? '#047857' : '#b91c1c';
       return '<tr><td><strong>' + b.batch_no + '</strong><br><small>' + (prodMap[b.product_id] || 'Product') + '</small></td>' +
         '<td>' + b.units_produced + '</td><td>₹' + rmPkg + '</td><td>₹' + labTr + '</td>' +
         '<td><strong>₹' + b.total_mfg_cost_per_unit + '</strong></td><td>₹' + b.selling_price_per_unit + '</td>' +
-        '<td style="color:' + profColor + ';font-weight:800;">₹' + b.net_profit_per_unit + '</td></tr>';
-    }).join('') || '<tr><td colspan="7">No manufacturing batches recorded yet.</td></tr>';
+        '<td style="color:' + profColor + ';font-weight:800;">₹' + b.net_profit_per_unit + '</td>' +
+        '<td><button type="button" class="btn-sm btn-view" onclick="printMfgCostSheet(\'' + b.id + '\')">Print Cost Sheet</button></td></tr>';
+    }).join('') || '<tr><td colspan="8">No manufacturing cost sheets saved yet.</td></tr>';
   }
 
   renderSelectedProductBom();
-  const firstProd = (allProducts || [])[0];
-  if (firstProd && document.getElementById('mcSellingPerUnit')) {
-    document.getElementById('mcSellingPerUnit').value = firstProd.distributor_rate || 0;
-  }
-  recalcFullMfgCost();
+  recalcFullMfgCost(true);
 }
 
 async function saveMfgMaterial(e) {
@@ -246,25 +254,34 @@ async function removeBomIngredient(bomId) {
   await loadAllMfgData();
 }
 
-function getBomCostsForProduct(productId) {
+function getBomBreakdownForProduct(productId) {
   const matMap = Object.fromEntries(mfgMaterialsList.map(m => [m.id, m]));
   let rmCost = 0, pkgCost = 0;
+  const lines = [];
   mfgBomList.filter(b => b.product_id === productId).forEach(b => {
     const m = matMap[b.material_id];
     if (!m) return;
     const c = Number(b.qty_per_unit) * Number(m.cost_per_unit);
     if (m.material_type === 'packaging') pkgCost += c;
     else rmCost += c;
+    lines.push({
+      type: m.material_type === 'packaging' ? 'Packaging / Carton' : 'Raw Material',
+      name: m.name,
+      qtyPerUnit: Number(b.qty_per_unit),
+      unit: m.unit,
+      rate: Number(m.cost_per_unit),
+      costPerUnit: c
+    });
   });
-  return { rmCost, pkgCost };
+  return { rmCost, pkgCost, lines };
 }
 
-function recalcFullMfgCost() {
+function recalcFullMfgCost(resetSellPrice) {
   const pid = document.getElementById('mcProductSelect')?.value;
   if (!pid) return;
   const prod = (allProducts || []).find(p => p.id === pid);
   const sellInput = document.getElementById('mcSellingPerUnit');
-  if (prod && sellInput && document.activeElement !== sellInput && Number(sellInput.value) === 0) {
+  if (prod && sellInput && resetSellPrice) {
     sellInput.value = prod.distributor_rate || 0;
   }
 
@@ -273,12 +290,27 @@ function recalcFullMfgCost() {
   const transport = parseFloat(document.getElementById('mcTransportPerUnit')?.value) || 0;
   const sellPrice = parseFloat(sellInput?.value) || 0;
 
-  const { rmCost, pkgCost } = getBomCostsForProduct(pid);
+  const { rmCost, pkgCost, lines } = getBomBreakdownForProduct(pid);
   const totalMfgPerUnit = rmCost + pkgCost + labor + transport;
   const profitPerUnit = sellPrice - totalMfgPerUnit;
   const marginPct = sellPrice > 0 ? ((profitPerUnit / sellPrice) * 100).toFixed(1) : '0.0';
   const totalBatchCost = totalMfgPerUnit * units;
   const totalBatchProfit = profitPerUnit * units;
+
+  // Render Live Applicable Cost Sheet Rows
+  const sheetBody = document.getElementById('liveItemizedCostSheetBody');
+  if (sheetBody) {
+    const matRows = lines.map(l =>
+      '<tr><td><strong>[' + l.type + ']</strong> ' + l.name + '</td><td>' + l.qtyPerUnit + ' ' + l.unit + '</td><td>₹' + l.rate.toFixed(2) + '</td><td>₹' + l.costPerUnit.toFixed(2) + '</td><td>₹' + (l.costPerUnit * units).toFixed(2) + '</td></tr>'
+    ).join('');
+
+    const overheadRows =
+      '<tr><td><strong>[Factory Overhead]</strong> Labor, Power & Processing</td><td>1 unit</td><td>₹' + labor.toFixed(2) + '</td><td>₹' + labor.toFixed(2) + '</td><td>₹' + (labor * units).toFixed(2) + '</td></tr>' +
+      '<tr><td><strong>[Logistics]</strong> Transport & Freight Cost</td><td>1 unit</td><td>₹' + transport.toFixed(2) + '</td><td>₹' + transport.toFixed(2) + '</td><td>₹' + (transport * units).toFixed(2) + '</td></tr>' +
+      '<tr style="background:#ecfdf5;"><th colspan="3">TOTAL APPLICABLE MANUFACTURING COST</th><th>₹' + totalMfgPerUnit.toFixed(2) + ' / unit</th><th>₹' + totalBatchCost.toFixed(2) + '</th></tr>';
+
+    sheetBody.innerHTML = (matRows || '<tr><td colspan="5"><em>No RM/Cartons linked in Step 2 yet — showing Labor & Transport only.</em></td></tr>') + overheadRows;
+  }
 
   const grid = document.getElementById('fullCostBreakdownGrid');
   if (grid) {
@@ -301,11 +333,10 @@ async function runAndSaveMfgBatch(e) {
   const sellPrice = parseFloat(document.getElementById('mcSellingPerUnit').value) || 0;
   const deduct = document.getElementById('mcDeductStock').value === 'yes';
 
-  const { rmCost, pkgCost } = getBomCostsForProduct(pid);
+  const { rmCost, pkgCost } = getBomBreakdownForProduct(pid);
   const totalMfgPerUnit = rmCost + pkgCost + labor + transport;
   const profitPerUnit = sellPrice - totalMfgPerUnit;
 
-  // Deduct used RM & Cartons from stock if selected
   if (deduct) {
     const bomItems = mfgBomList.filter(b => b.product_id === pid);
     for (const b of bomItems) {
@@ -336,8 +367,47 @@ async function runAndSaveMfgBatch(e) {
 
   if (error) notify(error.message, true);
   else {
-    notify('Production Batch ' + batchNo + ' recorded & ' + (deduct ? 'RM/Cartons deducted from stock!' : 'cost sheet saved!'));
+    notify('Cost Sheet & Batch ' + batchNo + ' saved!');
     e.target.reset();
     await loadAllMfgData();
   }
+}
+
+function printMfgCostSheet(batchId) {
+  if (!canAccessVpManufacturing()) return;
+  const b = mfgBatchesCache.find(x => x.id === batchId);
+  if (!b) return;
+  const prod = (allProducts || []).find(p => p.id === b.product_id);
+  const { lines } = getBomBreakdownForProduct(b.product_id);
+  const units = Number(b.units_produced) || 1;
+  const marginPct = Number(b.selling_price_per_unit) > 0
+    ? ((Number(b.net_profit_per_unit) / Number(b.selling_price_per_unit)) * 100).toFixed(1)
+    : '0.0';
+
+  const itemRows = lines.map(l =>
+    '<tr><td>' + l.type + '</td><td>' + l.name + '</td><td>' + l.qtyPerUnit + ' ' + l.unit + '</td><td>₹' + l.rate.toFixed(2) + '</td><td>₹' + l.costPerUnit.toFixed(2) + '</td><td>₹' + (l.costPerUnit * units).toFixed(2) + '</td></tr>'
+  ).join('');
+
+  const html = '<!DOCTYPE html><html><head><title>Cost Sheet - ' + b.batch_no + '</title><style>' +
+    'body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;}h1{color:#064e3b;margin-bottom:4px;}table{width:100%;border-collapse:collapse;margin-top:14px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px;}th{background:#f1f5f9;}.box{background:#ecfdf5;padding:12px;border-radius:8px;margin-top:14px;border:1px solid #10b981;}' +
+    '</style></head><body>' +
+    '<h1>MEDISTORE — CONFIDENTIAL MANUFACTURING COST SHEET</h1>' +
+    '<p><strong>Access Level:</strong> VP & Super Admin Only | <strong>Batch No:</strong> ' + b.batch_no + ' | <strong>Date:</strong> ' + new Date(b.created_at).toLocaleDateString('en-IN') + '</p>' +
+    '<p><strong>Finished Product:</strong> ' + (prod ? prod.name : 'Product') + ' | <strong>Batch Qty:</strong> ' + units + ' Units</p>' +
+    '<table><thead><tr><th>Category</th><th>Applicable Material / Cost Head</th><th>Qty / Unit</th><th>Unit Rate</th><th>Cost / Unit</th><th>Total Batch Cost</th></tr></thead><tbody>' +
+    itemRows +
+    '<tr><td>Factory Overhead</td><td>Labor, Power & Processing</td><td>1 unit</td><td>₹' + b.labor_overhead_per_unit + '</td><td>₹' + b.labor_overhead_per_unit + '</td><td>₹' + (Number(b.labor_overhead_per_unit) * units).toFixed(2) + '</td></tr>' +
+    '<tr><td>Logistics</td><td>Transport & Freight Cost</td><td>1 unit</td><td>₹' + b.transport_cost_per_unit + '</td><td>₹' + b.transport_cost_per_unit + '</td><td>₹' + (Number(b.transport_cost_per_unit) * units).toFixed(2) + '</td></tr>' +
+    '</tbody></table>' +
+    '<div class="box">' +
+      '<strong>Total Manufacturing Cost / Unit:</strong> ₹' + b.total_mfg_cost_per_unit + ' &nbsp;|&nbsp; ' +
+      '<strong>Selling Price / Unit:</strong> ₹' + b.selling_price_per_unit + ' &nbsp;|&nbsp; ' +
+      '<strong>Net Profit / Unit:</strong> ₹' + b.net_profit_per_unit + ' (' + marginPct + '% Margin)<br>' +
+      '<strong>Total Batch Cost:</strong> ₹' + (Number(b.total_mfg_cost_per_unit) * units).toFixed(2) + ' &nbsp;|&nbsp; ' +
+      '<strong>Total Batch Net Profit:</strong> ₹' + (Number(b.net_profit_per_unit) * units).toFixed(2) +
+    '</div>' +
+    '<script>window.print();<\/script></body></html>';
+
+  const w = window.open('', '_blank');
+  if (w) { w.document.write(html); w.document.close(); }
 }
