@@ -45,14 +45,14 @@ async function punchInDuty() {
   pendingFieldSelfie = null;
   notify('Duty started' + (geo.lat ? ' & plotted on map!' : ' (Click map to drop pin if GPS is off).'));
   await checkTodayDuty();
-  if (typeof loadMyLiveRoadmap === 'function') await loadMyLiveRoadmap();
+  if (typeof plotAllTeamLiveOnMap === 'function') await plotAllTeamLiveOnMap();
 }
 
 async function recordCheckpoint(label, isSilent) {
   if (!activeShift) return;
   const geo = await getSmartGeoLocation();
   if (!geo.lat || !geo.lng) {
-    if (!isSilent) notify('Tap anywhere on the street map first to drop your location pin, then tap Geo-Tag Visit!', true);
+    if (!isSilent) notify('Tap anywhere on the street map first to drop your location pin, then tap Geo-Tag Stop!', true);
     return;
   }
   const customNote = !isSilent ? (document.getElementById('visitStopNote')?.value.trim() || label) : label;
@@ -63,7 +63,7 @@ async function recordCheckpoint(label, isSilent) {
   if (!isSilent) {
     pendingFieldSelfie = null;
     if (document.getElementById('visitStopNote')) document.getElementById('visitStopNote').value = '';
-    notify('Visit geo-tag & selfie plotted on map!');
+    notify('Stop geo-tag plotted on map!');
   }
   if (typeof loadMyLiveRoadmap === 'function') await loadMyLiveRoadmap();
 }
@@ -84,26 +84,45 @@ async function punchOutDuty() {
   pendingFieldSelfie = null;
   notify('Duty completed & logged out!');
   await checkTodayDuty();
-  if (typeof loadMyLiveRoadmap === 'function') await loadMyLiveRoadmap();
+  if (typeof plotAllTeamLiveOnMap === 'function') await plotAllTeamLiveOnMap();
 }
 
 async function loadAttendanceAndRoutes() {
-  const { data: profiles } = await sb.from('user_profiles').select('*');
-  visibleProfiles = profiles || [];
   const today = new Date().toISOString().split('T')[0];
-  const { data: shifts } = await sb.from('attendance_shifts').select('*').eq('shift_date', today);
-  const shiftMap = Object.fromEntries((shifts || []).map(s => [s.user_id, s]));
-  const isHr = currentProfile.role === 'hr';
+  const [{ data: profiles }, { data: shifts }, { data: crumbs }] = await Promise.all([
+    sb.from('user_profiles').select('*'),
+    sb.from('attendance_shifts').select('*').eq('shift_date', today).order('punch_in_at', { ascending: false }),
+    sb.from('route_breadcrumbs').select('*').gte('recorded_at', today + 'T00:00:00').order('recorded_at', { ascending: false })
+  ]);
+  visibleProfiles = profiles || [];
+  const shiftMap = {};
+  (shifts || []).forEach(s => { if (!shiftMap[s.user_id]) shiftMap[s.user_id] = s; });
 
+  const latestCrumb = {};
+  (crumbs || []).forEach(c => { if (!latestCrumb[c.user_id] && c.lat && c.lng) latestCrumb[c.user_id] = c; });
+
+  const isHr = currentProfile.role === 'hr';
   const tbody = document.getElementById('attendanceTable');
   if (!tbody) return;
+
   tbody.innerHTML = visibleProfiles.filter(p => p.id !== currentProfile.id).map(s => {
-    const avail = s.is_online && s.last_seen_at && (Date.now() - new Date(s.last_seen_at).getTime() <= 180000);
     const sh = shiftMap[s.id];
+    const cr = latestCrumb[s.id];
+    const isOnDuty = sh && sh.status === 'active';
+    const avail = isOnDuty || (s.is_online && s.last_seen_at && (Date.now() - new Date(s.last_seen_at).getTime() <= 300000));
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
-    const btn = (!isHr && sh) ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">View Live Map</button>' : '<small>' + (isHr ? 'HR Attendance Only' : 'No Duty') + '</small>';
-    return '<tr><td><strong>' + s.full_name + '</strong></td><td>' + (ROLE_META[s.role]?.label || s.role) + '</td><td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (avail ? 'Available' : 'Offline') + '</span></td><td>In: ' + inTime + ' | Out: ' + outTime + '</td><td>' + btn + '</td></tr>';
+    const locLabel = (!isHr && cr) ? '<br><small style="color:#059669;">Last GPS: ' + Number(cr.lat).toFixed(4) + ', ' + Number(cr.lng).toFixed(4) + ' (' + (cr.label || 'Ping') + ')</small>' : '';
+
+    const btn = (!isHr && (sh || cr))
+      ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Track Live on Map</button>'
+      : '<small>' + (isHr ? 'HR Attendance Only' : 'No GPS Today') + '</small>';
+
+    return '<tr><td><strong>' + s.full_name + '</strong>' + locLabel + '</td>' +
+      '<td>' + (ROLE_META[s.role]?.label || s.role) + '</td>' +
+      '<td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (isOnDuty ? 'On Field Duty' : (avail ? 'Online' : 'Offline')) + '</span></td>' +
+      '<td>In: ' + inTime + ' | Out: ' + outTime + '</td>' +
+      '<td>' + btn + '</td></tr>';
   }).join('');
 }
 
