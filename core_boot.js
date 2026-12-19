@@ -22,6 +22,25 @@ const ROLE_META = {
   stockist: { label: 'Stockist / Distributor', rank: 10 }
 };
 
+function getOrCreateHardwareDeviceId() {
+  let devId = localStorage.getItem('medistore_hw_device_id');
+  if (!devId) {
+    devId = 'DEV-' + ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c =>
+      (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)
+    ).toUpperCase();
+    localStorage.setItem('medistore_hw_device_id', devId);
+  }
+  return devId;
+}
+
+function getDeviceSummaryLabel() {
+  const ua = navigator.userAgent || '';
+  const isAndroid = /Android/i.test(ua);
+  const isIphone = /iPhone|iPad/i.test(ua);
+  const plat = isAndroid ? 'Android Phone' : (isIphone ? 'iPhone/iPad' : 'Web Browser');
+  return plat + ' (' + screen.width + 'x' + screen.height + ')';
+}
+
 function notify(msg, isError) {
   const box = document.getElementById('globalAlert');
   if (!box) return;
@@ -43,7 +62,7 @@ function filterHtmlTable(tbodyId, query) {
 function showTab(tab) {
   const alertBox = document.getElementById('globalAlert');
   if (alertBox) alertBox.classList.add('hidden');
-  ['duty', 'orders', 'clients', 'beat', 'ai', 'products', 'attendance', 'ops', 'stock', 'hr', 'team', 'mfg', 'alerts', 'profile', 'settings'].forEach(t => {
+  ['duty', 'roadmap', 'orders', 'clients', 'beat', 'ai', 'products', 'attendance', 'ops', 'stock', 'hr', 'team', 'mfg', 'alerts', 'profile', 'settings'].forEach(t => {
     const cap = t.charAt(0).toUpperCase() + t.slice(1);
     const el = document.getElementById('tab' + cap);
     if (el) el.classList.toggle('hidden', tab !== t);
@@ -51,7 +70,10 @@ function showTab(tab) {
     if (nav) nav.classList.toggle('active', tab === t);
   });
 
-  // Always refresh dynamic tabs cleanly
+  // Always run Manufacturing & Cost Sheet cleanly on click for VP / Super Admin
+  if (tab === 'mfg' && typeof initManufacturingModule === 'function') {
+    initManufacturingModule().catch(err => notify('Manufacturing error: ' + err.message, true));
+  }
   if (tab === 'alerts') {
     if (['super_admin', 'vp', 'local_admin', 'hr'].includes(currentProfile?.role)) {
       document.getElementById('broadcastCard')?.classList.remove('hidden');
@@ -78,11 +100,6 @@ function showTab(tab) {
     if (tab === 'attendance' && typeof loadAttendanceAndRoutes === 'function') loadAttendanceAndRoutes().catch(() => {});
     if (tab === 'ops' && typeof initOperationsModule === 'function') initOperationsModule().catch(() => {});
     if ((tab === 'stock' || tab === 'hr') && typeof initHrAndStockModule === 'function') initHrAndStockModule().catch(() => {});
-    if (tab === 'mfg' && typeof initManufacturingModule === 'function') initManufacturingModule().catch(() => {});
-  }
-
-  if (tab === 'duty' && typeof leafletMap !== 'undefined' && leafletMap) {
-    setTimeout(() => leafletMap.invalidateSize(true), 200);
   }
 }
 
@@ -110,11 +127,11 @@ function handleFieldSelfieCapture(e) {
 
 function getGeoLocation() {
   return new Promise(resolve => {
-    if (!navigator.geolocation) return resolve({ lat: null, lng: null });
+    if (!navigator.geolocation) return resolve({ lat: null, lng: null, accuracy: null });
     navigator.geolocation.getCurrentPosition(
-      pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => resolve({ lat: null, lng: null }),
-      { enableHighAccuracy: true, timeout: 5000 }
+      pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy || 50 }),
+      () => resolve({ lat: null, lng: null, accuracy: null }),
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
     );
   });
 }
@@ -143,6 +160,18 @@ async function boot() {
     const { data: profile, error: profErr } = await sb.from('user_profiles').select('*').eq('id', session.user.id).single();
     if (profErr || !profile || profile.is_active === false) { await logout(); return; }
 
+    // Enforce Single-Device Hardware Lock for Field Sales Team (prevents sharing ID across Imphal/Dimapur)
+    const hwId = getOrCreateHardwareDeviceId();
+    const { data: devCheck } = await sb.rpc('verify_or_bind_device', {
+      p_device_id: hwId,
+      p_device_info: getDeviceSummaryLabel()
+    });
+    if (devCheck && devCheck.allowed === false) {
+      alert(devCheck.reason);
+      await logout();
+      return;
+    }
+
     currentProfile = profile;
     const r = profile.role;
 
@@ -166,13 +195,18 @@ async function boot() {
 
     if (r === 'hr') {
       document.getElementById('liveRoadmapCard')?.classList.add('hidden');
+      document.getElementById('navRoadmap')?.classList.add('hidden');
       const note = document.getElementById('clientTableHeaderNote');
       if (note) note.textContent = '(HR Masked View: Category & Territory Only)';
     }
+
+    // Strictly VP & Super Admin ONLY for Manufacturing & Cost Sheet
     if (['super_admin', 'vp'].includes(r)) {
       document.getElementById('productEditorCard')?.classList.remove('hidden');
       document.getElementById('navMfg')?.classList.remove('hidden');
       document.getElementById('btnAdminExportClients')?.classList.remove('hidden');
+    } else {
+      document.getElementById('navMfg')?.classList.add('hidden');
     }
 
     const canSeeAttendance = ['super_admin', 'vp', 'local_admin', 'hr', 'regional_manager', 'sales_manager', 'senior_sales', 'accounts_manager', 'logistics_manager'].includes(r);
@@ -217,10 +251,6 @@ async function boot() {
     const s2 = document.createElement('script');
     s2.src = 'https://' + 'unpkg.com';
     s2.onload = boot;
-    s2.onerror = function() {
-      const w = document.getElementById('welcomeText');
-      if (w) w.textContent = 'Could not connect to database SDK. Check internet.';
-    };
     document.head.appendChild(s2);
   };
   document.head.appendChild(s);
