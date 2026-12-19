@@ -9,11 +9,11 @@ function injectLeafletIfMissing() {
       const css = document.createElement('link');
       css.id = 'leafletFallbackCss';
       css.rel = 'stylesheet';
-      css.href = 'https://' + 'cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+      css.href = 'https://unpkg.com';
       document.head.appendChild(css);
     }
     const sc = document.createElement('script');
-    sc.src = 'https://' + 'cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+    sc.src = 'https://unpkg.com';
     sc.onload = () => resolve(typeof L !== 'undefined');
     sc.onerror = () => resolve(false);
     document.head.appendChild(sc);
@@ -88,7 +88,7 @@ async function plotAllClientsOnRealMap() {
 }
 
 async function plotAllTeamLiveOnMap() {
-  if (!hasRight('view_map')) return;
+  if (currentProfile && currentProfile.role === 'hr') return;
   const map = await ensureLeafletMap();
   if (!map || !leafletLayerGroup) return;
   leafletLayerGroup.clearLayers();
@@ -112,23 +112,35 @@ async function plotAllTeamLiveOnMap() {
     }
   });
 
-  const activePins = Object.values(latestByUser);
-  const timelineRows = [];
+  // Also list online / on-duty team members even if their phone GPS was off
+  const activeUserIds = new Set([
+    ...Object.keys(latestByUser),
+    ...(shifts || []).filter(s => s.status === 'active').map(s => s.user_id),
+    ...(visibleProfiles || []).filter(u => u.is_online && u.last_seen_at && (Date.now() - new Date(u.last_seen_at).getTime() <= 300000)).map(u => u.id)
+  ]);
 
-  activePins.forEach(pt => {
-    const u = nameMap[pt.user_id] || { full_name: 'Field Staff', role: 'sales_rep' };
-    if (u.role === 'hr') return;
-    const pLat = Number(pt.lat), pLng = Number(pt.lng);
-    if (isNaN(pLat) || isNaN(pLng)) return;
-    bounds.push([pLat, pLng]);
-    const tStr = new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
-    const marker = L.circleMarker([pLat, pLng], {
-      radius: 12, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1
-    }).addTo(leafletLayerGroup);
-    marker.bindPopup('<strong>LIVE: ' + u.full_name + '</strong><br>Role: ' + (ROLE_META[u.role]?.label || u.role) + '<br>Last Ping: ' + tStr + ' (' + (pt.label || 'GPS') + ')');
-    timelineRows.push('<div style="padding:7px 10px;border-left:3px solid #2563eb;margin-bottom:6px;background:#eff6ff;border-radius:6px;">' +
-      '<strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') — Last seen <strong>' + tStr + '</strong> at ' + (pt.label || 'GPS') +
-      ' <button type="button" class="btn-sm btn-view" style="margin-left:8px;" onclick="loadMyLiveRoadmap(\'' + pt.user_id + '\')">View Route Trail</button></div>');
+  const timelineRows = [];
+  activeUserIds.forEach(uid => {
+    const u = nameMap[uid];
+    if (!u || u.role === 'hr') return;
+    const pt = latestByUser[uid];
+    if (pt && pt.lat && pt.lng) {
+      const pLat = Number(pt.lat), pLng = Number(pt.lng);
+      if (!isNaN(pLat) && !isNaN(pLng)) {
+        bounds.push([pLat, pLng]);
+        const tStr = new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
+        L.circleMarker([pLat, pLng], {
+          radius: 12, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1
+        }).addTo(leafletLayerGroup).bindPopup('<strong>LIVE: ' + u.full_name + '</strong><br>' + (ROLE_META[u.role]?.label || u.role) + '<br>' + tStr + ' (' + (pt.label || 'GPS') + ')');
+
+        timelineRows.push('<div style="padding:7px 10px;border-left:3px solid #2563eb;margin-bottom:6px;background:#eff6ff;border-radius:6px;">' +
+          '<strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') — GPS at <strong>' + tStr + '</strong> (' + Number(pLat).toFixed(4) + ', ' + Number(pLng).toFixed(4) + ')' +
+          ' <button type="button" class="btn-sm btn-view" style="margin-left:8px;" onclick="loadMyLiveRoadmap(\'' + uid + '\')">View Trail</button></div>');
+        return;
+      }
+    }
+    timelineRows.push('<div style="padding:7px 10px;border-left:3px solid #10b981;margin-bottom:6px;background:#ecfdf5;border-radius:6px;">' +
+      '<strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') — <span class="badge online">Online / On Duty</span> <small>(Waiting for GPS pin)</small></div>');
   });
 
   if (bounds.length > 0) map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
@@ -137,13 +149,13 @@ async function plotAllTeamLiveOnMap() {
   const box = document.getElementById('liveRoadmapTimeline');
   if (box) {
     box.innerHTML = timelineRows.length > 0
-      ? '<strong>Active Team Live Pins (' + timelineRows.length + ' Staff On Duty):</strong><div style="margin-top:8px;">' + timelineRows.join('') + '</div>'
-      : 'No team members have punched in with GPS today yet. Tap "Start Duty" or click the map to drop a pin.';
+      ? '<strong>Active Team Status (' + timelineRows.length + ' Active):</strong><div style="margin-top:8px;">' + timelineRows.join('') + '</div>'
+      : 'No team members active today yet. Tap "Start Duty" or click the map to drop your pin.';
   }
 }
 
 async function loadMyLiveRoadmap(targetUserId) {
-  if (!hasRight('view_map')) return;
+  if (currentProfile && currentProfile.role === 'hr') return;
   const staffSel = document.getElementById('mapStaffSelector');
   if (staffSel && visibleProfiles.length > 0) {
     const curVal = targetUserId || staffSel.value || 'ALL_TEAM';
@@ -204,7 +216,7 @@ async function loadMyLiveRoadmap(targetUserId) {
   if (routeLatLngs.length > 1) L.polyline(routeLatLngs, { color: '#2563eb', weight: 4, opacity: 0.9 }).addTo(leafletLayerGroup);
   if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
   if (mapLink && routeLatLngs.length > 0) {
-    mapLink.href = 'https://' + 'google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
+    mapLink.href = 'https://google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
     mapLink.classList.remove('hidden');
   }
   if (box) {
@@ -217,7 +229,7 @@ async function loadMyLiveRoadmap(targetUserId) {
 }
 
 async function viewStaffLiveRoadmap(userId, staffName) {
-  if (!hasRight('view_map')) return;
+  if (currentProfile && currentProfile.role === 'hr') return;
   showTab('duty');
   notify('Showing live GPS map & route for ' + staffName);
   await loadMyLiveRoadmap(userId);
