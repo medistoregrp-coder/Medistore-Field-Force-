@@ -18,7 +18,7 @@ async function checkTodayDuty() {
   const pingMins = (typeof appSettings !== 'undefined' && appSettings.access_config?.gps_ping_minutes) || 3;
 
   if (activeShift) {
-    statusEl.textContent = 'Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Smart Anti-Drift GPS Active)';
+    statusEl.textContent = 'Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Anti-Drift GPS Active)';
     document.getElementById('btnPunchIn')?.classList.add('hidden');
     document.getElementById('btnCheckpoint')?.classList.remove('hidden');
     document.getElementById('btnPunchOut')?.classList.remove('hidden');
@@ -46,6 +46,9 @@ async function punchInDuty() {
   }).select().single();
   if (error) { notify(error.message, true); return; }
   activeShift = data;
+
+  await sb.from('user_profiles').update({ is_online: true, last_seen_at: new Date().toISOString() }).eq('id', currentProfile.id);
+
   if (geo.lat && geo.lng) {
     await sb.from('route_breadcrumbs').insert({
       company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
@@ -66,7 +69,6 @@ async function recordCheckpoint(label, isSilent) {
     return;
   }
 
-  // Check last recorded GPS point to eliminate stationary drift & detect teleport fraud
   const { data: lastPts } = await sb.from('route_breadcrumbs')
     .select('lat, lng, recorded_at')
     .eq('shift_id', activeShift.id)
@@ -79,10 +81,7 @@ async function recordCheckpoint(label, isSilent) {
     const elapsedHours = Math.max(0.001, (Date.now() - new Date(lastPts[0].recorded_at).getTime()) / 3600000);
     const speedKmh = (distMeters / 1000) / elapsedHours;
 
-    // 1. If silent auto-ping moved less than 80 meters, skip saving so stationary phone = 0.0 km!
     if (isSilent && distMeters < 80) return;
-
-    // 2. If speed > 140 km/h (e.g., Imphal to Dimapur teleport), flag as Proxy/Teleport Fraud
     if (distMeters > 15000 && speedKmh > 140) {
       fraudFlag = 'TELEPORT_ALERT: Jumped ' + (distMeters / 1000).toFixed(1) + ' km at ' + Math.round(speedKmh) + ' km/h';
     }
@@ -110,6 +109,9 @@ async function punchOutDuty() {
   await sb.from('attendance_shifts').update({
     punch_out_at: new Date().toISOString(), punch_out_lat: geo.lat, punch_out_lng: geo.lng, punch_out_selfie: selfie, status: 'completed'
   }).eq('id', activeShift.id);
+
+  await sb.from('user_profiles').update({ is_online: false, last_seen_at: new Date().toISOString() }).eq('id', currentProfile.id);
+
   if (geo.lat && geo.lng) {
     await sb.from('route_breadcrumbs').insert({
       company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
@@ -143,20 +145,30 @@ async function loadAttendanceAndRoutes() {
   tbody.innerHTML = visibleProfiles.filter(p => p.id !== currentProfile.id).map(s => {
     const sh = shiftMap[s.id];
     const cr = latestCrumb[s.id];
-    const isOnDuty = sh && sh.status === 'active';
-    const avail = isOnDuty || (s.is_online && s.last_seen_at && (Date.now() - new Date(s.last_seen_at).getTime() <= 300000));
+    const isDutyActive = sh && sh.status === 'active' && !sh.punch_out_at;
+    const isWebOnline = s.is_online === true && s.last_seen_at && (Date.now() - new Date(s.last_seen_at).getTime() <= 180000);
+    const isPresentNow = isDutyActive || isWebOnline;
+
+    const statusBadge = isDutyActive
+      ? '<span class="badge online">On Field Duty</span>'
+      : (isWebOnline
+          ? '<span class="badge online">Online</span>'
+          : (sh && sh.status === 'completed'
+              ? '<span class="badge offline">Duty Ended (Logged Out)</span>'
+              : '<span class="badge offline">Offline</span>'));
+
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
     const devInfo = s.bound_device_id ? '<br><small style="color:#475569;">🔒 Phone: ' + (s.bound_device_info || s.bound_device_id) + '</small>' : '';
     const locLabel = (!isHr && cr) ? '<br><small style="color:#059669;">Last GPS: ' + Number(cr.lat).toFixed(4) + ', ' + Number(cr.lng).toFixed(4) + ' (' + (cr.label || 'Ping') + ')</small>' : '';
 
     const btn = (!isHr && (sh || cr))
-      ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Track Live</button>'
+      ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">' + (isPresentNow ? 'Track Live' : 'View Ended Route') + '</button>'
       : '<small>' + (isHr ? 'HR Attendance Only' : 'No GPS Today') + '</small>';
 
     return '<tr><td><strong>' + s.full_name + '</strong>' + devInfo + locLabel + '</td>' +
       '<td>' + (ROLE_META[s.role]?.label || s.role) + '</td>' +
-      '<td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (isOnDuty ? 'On Field Duty' : (avail ? 'Online' : 'Offline')) + '</span></td>' +
+      '<td>' + statusBadge + '</td>' +
       '<td>In: ' + inTime + ' | Out: ' + outTime + '</td>' +
       '<td>' + btn + '</td></tr>';
   }).join('');
