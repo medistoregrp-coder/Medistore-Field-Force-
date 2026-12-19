@@ -1,4 +1,4 @@
-const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
+const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
 
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
@@ -22,25 +22,6 @@ const ROLE_META = {
   stockist: { label: 'Stockist / Distributor', rank: 10 }
 };
 
-function getOrCreateHardwareDeviceId() {
-  let devId = localStorage.getItem('medistore_hw_device_id');
-  if (!devId) {
-    devId = 'DEV-' + ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c =>
-      (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)
-    ).toUpperCase();
-    localStorage.setItem('medistore_hw_device_id', devId);
-  }
-  return devId;
-}
-
-function getDeviceSummaryLabel() {
-  const ua = navigator.userAgent || '';
-  const isAndroid = /Android/i.test(ua);
-  const isIphone = /iPhone|iPad/i.test(ua);
-  const plat = isAndroid ? 'Android Phone' : (isIphone ? 'iPhone/iPad' : 'Web Browser');
-  return plat + ' (' + screen.width + 'x' + screen.height + ')';
-}
-
 function notify(msg, isError) {
   const box = document.getElementById('globalAlert');
   if (!box) return;
@@ -59,9 +40,29 @@ function filterHtmlTable(tbodyId, query) {
   });
 }
 
+function getOrCreateHardwareDeviceId() {
+  try {
+    let devId = localStorage.getItem('medistore_hw_device_id');
+    if (!devId) {
+      devId = 'DEV-' + Math.random().toString(36).substring(2, 10).toUpperCase() + '-' + Date.now().toString(36).toUpperCase();
+      localStorage.setItem('medistore_hw_device_id', devId);
+    }
+    return devId;
+  } catch (e) {
+    return 'DEV-FALLBACK';
+  }
+}
+
+function getDeviceSummaryLabel() {
+  const ua = navigator.userAgent || '';
+  const plat = /Android/i.test(ua) ? 'Android' : (/iPhone|iPad/i.test(ua) ? 'iOS' : 'Browser');
+  return plat + ' (' + window.screen.width + 'x' + window.screen.height + ')';
+}
+
 function showTab(tab) {
   const alertBox = document.getElementById('globalAlert');
   if (alertBox) alertBox.classList.add('hidden');
+
   ['duty', 'roadmap', 'orders', 'clients', 'beat', 'ai', 'products', 'attendance', 'ops', 'stock', 'hr', 'team', 'mfg', 'alerts', 'profile', 'settings'].forEach(t => {
     const cap = t.charAt(0).toUpperCase() + t.slice(1);
     const el = document.getElementById('tab' + cap);
@@ -70,9 +71,12 @@ function showTab(tab) {
     if (nav) nav.classList.toggle('active', tab === t);
   });
 
-  // Always run Manufacturing & Cost Sheet cleanly on click for VP / Super Admin
+  if (tab === 'roadmap' && typeof showFullDayRoadmapTab === 'function') {
+    showFullDayRoadmapTab();
+    return;
+  }
   if (tab === 'mfg' && typeof initManufacturingModule === 'function') {
-    initManufacturingModule().catch(err => notify('Manufacturing error: ' + err.message, true));
+    initManufacturingModule().catch(err => notify('Manufacturing load error: ' + err.message, true));
   }
   if (tab === 'alerts') {
     if (['super_admin', 'vp', 'local_admin', 'hr'].includes(currentProfile?.role)) {
@@ -131,7 +135,7 @@ function getGeoLocation() {
     navigator.geolocation.getCurrentPosition(
       pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy || 50 }),
       () => resolve({ lat: null, lng: null, accuracy: null }),
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
     );
   });
 }
@@ -148,36 +152,45 @@ async function logout() {
 }
 
 async function boot() {
+  const welcomeEl = document.getElementById('welcomeText');
   try {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
     }
 
+    if (!window.supabase) {
+      if (welcomeEl) welcomeEl.textContent = 'Database library failed to load. Press Ctrl+Shift+R.';
+      return;
+    }
+
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { window.location.href = 'index.html'; return; }
+    const { data: { session }, error: sessErr } = await sb.auth.getSession();
+    if (sessErr || !session) { window.location.href = 'index.html'; return; }
 
     const { data: profile, error: profErr } = await sb.from('user_profiles').select('*').eq('id', session.user.id).single();
     if (profErr || !profile || profile.is_active === false) { await logout(); return; }
 
-    // Enforce Single-Device Hardware Lock for Field Sales Team (prevents sharing ID across Imphal/Dimapur)
-    const hwId = getOrCreateHardwareDeviceId();
-    const { data: devCheck } = await sb.rpc('verify_or_bind_device', {
-      p_device_id: hwId,
-      p_device_info: getDeviceSummaryLabel()
-    });
-    if (devCheck && devCheck.allowed === false) {
-      alert(devCheck.reason);
-      await logout();
-      return;
-    }
+    // Safe Device Lock Check (Never blocks boot if SQL function isn't installed yet)
+    try {
+      const { data: devCheck } = await sb.rpc('verify_or_bind_device', {
+        p_device_id: getOrCreateHardwareDeviceId(),
+        p_device_info: getDeviceSummaryLabel()
+      });
+      if (devCheck && devCheck.allowed === false) {
+        alert(devCheck.reason);
+        await logout();
+        return;
+      }
+    } catch (e) {}
 
     currentProfile = profile;
     const r = profile.role;
 
-    document.getElementById('welcomeText').textContent = profile.full_name + ' (' + (profile.phone || profile.email) + ')';
-    document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
-    document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
+    if (welcomeEl) welcomeEl.textContent = profile.full_name + ' (' + (profile.phone || profile.email) + ')';
+    const roleEl = document.getElementById('roleBadge');
+    if (roleEl) roleEl.textContent = ROLE_META[r]?.label || r;
+    const avEl = document.getElementById('topAvatar');
+    if (avEl) avEl.textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
 
     const [profRes, prodRes, partyRes] = await Promise.all([
       sb.from('user_profiles').select('*').order('created_at', { ascending: false }),
@@ -191,7 +204,7 @@ async function boot() {
     if (typeof initSettingsModule === 'function') await initSettingsModule().catch(() => {});
 
     try { sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
-    setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }).catch(() => {}); }, 45000);
+    setInterval(() => { try { sb.rpc('update_presence', { status_event: 'heartbeat' }); } catch (e) {} }, 45000);
 
     if (r === 'hr') {
       document.getElementById('liveRoadmapCard')?.classList.add('hidden');
@@ -200,7 +213,6 @@ async function boot() {
       if (note) note.textContent = '(HR Masked View: Category & Territory Only)';
     }
 
-    // Strictly VP & Super Admin ONLY for Manufacturing & Cost Sheet
     if (['super_admin', 'vp'].includes(r)) {
       document.getElementById('productEditorCard')?.classList.remove('hidden');
       document.getElementById('navMfg')?.classList.remove('hidden');
@@ -237,21 +249,13 @@ async function boot() {
     else if (['channel_partner', 'stockist'].includes(r)) showTab('orders');
     else showTab('duty');
   } catch (err) {
-    document.getElementById('welcomeText').textContent = 'Error: ' + err.message;
+    if (welcomeEl) welcomeEl.textContent = 'Boot Error: ' + err.message;
     notify('Startup error: ' + err.message, true);
   }
 }
 
-(function loadSupabaseSdk() {
-  if (window.supabase) { boot(); return; }
-  const s = document.createElement('script');
-  s.src = 'https://' + 'cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
-  s.onload = boot;
-  s.onerror = function() {
-    const s2 = document.createElement('script');
-    s2.src = 'https://' + 'unpkg.com';
-    s2.onload = boot;
-    document.head.appendChild(s2);
-  };
-  document.head.appendChild(s);
-})();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
