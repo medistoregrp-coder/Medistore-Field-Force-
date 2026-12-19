@@ -9,11 +9,11 @@ function injectLeafletIfMissing() {
       const css = document.createElement('link');
       css.id = 'leafletFallbackCss';
       css.rel = 'stylesheet';
-      css.href = 'https://' + 'unpkg.com';
+      css.href = 'https://' + 'cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
       document.head.appendChild(css);
     }
     const sc = document.createElement('script');
-    sc.src = 'https://' + 'unpkg.com';
+    sc.src = 'https://' + 'cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
     sc.onload = () => resolve(typeof L !== 'undefined');
     sc.onerror = () => resolve(false);
     document.head.appendChild(sc);
