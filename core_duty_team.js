@@ -1,3 +1,13 @@
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
 async function checkTodayDuty() {
   const today = new Date().toISOString().split('T')[0];
   const { data } = await sb.from('attendance_shifts').select('*').eq('user_id', currentProfile.id).eq('shift_date', today).order('punch_in_at', { ascending: false }).limit(1);
@@ -8,13 +18,13 @@ async function checkTodayDuty() {
   const pingMins = (typeof appSettings !== 'undefined' && appSettings.access_config?.gps_ping_minutes) || 3;
 
   if (activeShift) {
-    statusEl.textContent = 'Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Auto GPS Every ' + pingMins + ' Min)';
+    statusEl.textContent = 'Duty Active since ' + new Date(activeShift.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + ' (Smart Anti-Drift GPS Active)';
     document.getElementById('btnPunchIn')?.classList.add('hidden');
     document.getElementById('btnCheckpoint')?.classList.remove('hidden');
     document.getElementById('btnPunchOut')?.classList.remove('hidden');
     if (!gpsAutoTimer) gpsAutoTimer = setInterval(() => recordCheckpoint('Auto Route Ping', true), pingMins * 60000);
   } else {
-    statusEl.textContent = 'Not punched in yet today. Tap Start Duty (or tap map to drop manual pin).';
+    statusEl.textContent = 'Not punched in yet today. Tap Start Duty to begin.';
     document.getElementById('btnPunchIn')?.classList.remove('hidden');
     document.getElementById('btnCheckpoint')?.classList.add('hidden');
     document.getElementById('btnPunchOut')?.classList.add('hidden');
@@ -39,11 +49,11 @@ async function punchInDuty() {
   if (geo.lat && geo.lng) {
     await sb.from('route_breadcrumbs').insert({
       company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
-      lat: geo.lat, lng: geo.lng, label: 'Duty Punch-In Start', selfie_url: selfie
+      lat: geo.lat, lng: geo.lng, accuracy_meters: geo.accuracy || 30, label: 'Duty Punch-In Start', selfie_url: selfie
     });
   }
   pendingFieldSelfie = null;
-  notify('Duty started' + (geo.lat ? ' & plotted on map!' : ' (Click map to drop pin if GPS is off).'));
+  notify('Duty started' + (geo.lat ? ' & GPS logged!' : ' (GPS permission off on browser).'));
   await checkTodayDuty();
   if (typeof plotAllTeamLiveOnMap === 'function') await plotAllTeamLiveOnMap();
 }
@@ -52,18 +62,43 @@ async function recordCheckpoint(label, isSilent) {
   if (!activeShift) return;
   const geo = await getSmartGeoLocation();
   if (!geo.lat || !geo.lng) {
-    if (!isSilent) notify('Tap anywhere on the street map first to drop your location pin, then tap Geo-Tag Stop!', true);
+    if (!isSilent) notify('Enable Location/GPS in your browser to log a stop.', true);
     return;
   }
+
+  // Check last recorded GPS point to eliminate stationary drift & detect teleport fraud
+  const { data: lastPts } = await sb.from('route_breadcrumbs')
+    .select('lat, lng, recorded_at')
+    .eq('shift_id', activeShift.id)
+    .order('recorded_at', { ascending: false })
+    .limit(1);
+
+  let fraudFlag = null;
+  if (lastPts && lastPts.length > 0 && lastPts[0].lat && lastPts[0].lng) {
+    const distMeters = haversineMeters(Number(lastPts[0].lat), Number(lastPts[0].lng), geo.lat, geo.lng);
+    const elapsedHours = Math.max(0.001, (Date.now() - new Date(lastPts[0].recorded_at).getTime()) / 3600000);
+    const speedKmh = (distMeters / 1000) / elapsedHours;
+
+    // 1. If silent auto-ping moved less than 80 meters, skip saving so stationary phone = 0.0 km!
+    if (isSilent && distMeters < 80) return;
+
+    // 2. If speed > 140 km/h (e.g., Imphal to Dimapur teleport), flag as Proxy/Teleport Fraud
+    if (distMeters > 15000 && speedKmh > 140) {
+      fraudFlag = 'TELEPORT_ALERT: Jumped ' + (distMeters / 1000).toFixed(1) + ' km at ' + Math.round(speedKmh) + ' km/h';
+    }
+  }
+
   const customNote = !isSilent ? (document.getElementById('visitStopNote')?.value.trim() || label) : label;
   await sb.from('route_breadcrumbs').insert({
     company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
-    lat: geo.lat, lng: geo.lng, label: customNote, selfie_url: isSilent ? null : pendingFieldSelfie
+    lat: geo.lat, lng: geo.lng, accuracy_meters: geo.accuracy || 30, fraud_flag: fraudFlag,
+    label: customNote, selfie_url: isSilent ? null : pendingFieldSelfie
   });
+
   if (!isSilent) {
     pendingFieldSelfie = null;
     if (document.getElementById('visitStopNote')) document.getElementById('visitStopNote').value = '';
-    notify('Stop geo-tag plotted on map!');
+    notify('Stop geo-tag saved!');
   }
   if (typeof loadMyLiveRoadmap === 'function') await loadMyLiveRoadmap();
 }
@@ -78,7 +113,7 @@ async function punchOutDuty() {
   if (geo.lat && geo.lng) {
     await sb.from('route_breadcrumbs').insert({
       company_id: currentProfile.company_id, shift_id: activeShift.id, user_id: currentProfile.id,
-      lat: geo.lat, lng: geo.lng, label: 'Duty Punch-Out End', selfie_url: selfie
+      lat: geo.lat, lng: geo.lng, accuracy_meters: geo.accuracy || 30, label: 'Duty Punch-Out End', selfie_url: selfie
     });
   }
   pendingFieldSelfie = null;
@@ -112,13 +147,14 @@ async function loadAttendanceAndRoutes() {
     const avail = isOnDuty || (s.is_online && s.last_seen_at && (Date.now() - new Date(s.last_seen_at).getTime() <= 300000));
     const inTime = sh ? new Date(sh.punch_in_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Not Punched In';
     const outTime = sh && sh.punch_out_at ? new Date(sh.punch_out_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) : '—';
+    const devInfo = s.bound_device_id ? '<br><small style="color:#475569;">🔒 Phone: ' + (s.bound_device_info || s.bound_device_id) + '</small>' : '';
     const locLabel = (!isHr && cr) ? '<br><small style="color:#059669;">Last GPS: ' + Number(cr.lat).toFixed(4) + ', ' + Number(cr.lng).toFixed(4) + ' (' + (cr.label || 'Ping') + ')</small>' : '';
 
     const btn = (!isHr && (sh || cr))
-      ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Track Live on Map</button>'
+      ? '<button class="btn-sm btn-view" onclick="viewStaffLiveRoadmap(\'' + s.id + '\',\'' + s.full_name.replace(/'/g, '') + '\')">Track Live</button>'
       : '<small>' + (isHr ? 'HR Attendance Only' : 'No GPS Today') + '</small>';
 
-    return '<tr><td><strong>' + s.full_name + '</strong>' + locLabel + '</td>' +
+    return '<tr><td><strong>' + s.full_name + '</strong>' + devInfo + locLabel + '</td>' +
       '<td>' + (ROLE_META[s.role]?.label || s.role) + '</td>' +
       '<td><span class="badge ' + (avail ? 'online' : 'offline') + '">' + (isOnDuty ? 'On Field Duty' : (avail ? 'Online' : 'Offline')) + '</span></td>' +
       '<td>In: ' + inTime + ' | Out: ' + outTime + '</td>' +
@@ -156,17 +192,31 @@ function renderMembers() {
   tbody.innerHTML = visibleProfiles.map(m => {
     const rep1 = m.manager_id ? (nameMap[m.manager_id] || 'Senior') : 'Top Mgmt';
     const rep2 = m.secondary_manager_id ? ' + ' + (nameMap[m.secondary_manager_id] || '') : '';
+    const lockTag = m.bound_device_id ? '<br><small style="color:#0369a1;">🔒 Locked to: ' + (m.bound_device_info || '1 Phone') + '</small>' : '';
     const viewBtn = '<button class="btn-sm btn-view" onclick="openEmployeeModal(\'' + m.id + '\')">360° / Promote</button>';
+    const resetDevBtn = m.bound_device_id ? '<button class="btn-sm btn-refresh" onclick="resetStaffDeviceLock(\'' + m.id + '\',\'' + m.full_name.replace(/'/g, '') + '\')">Unlock Phone</button>' : '';
     const actions = m.id !== currentProfile.id
-      ? viewBtn +
+      ? viewBtn + resetDevBtn +
         '<button class="btn-sm btn-warn" onclick="manageMember(\'' + m.id + '\',\'toggle_active\')">' + (m.is_active ? 'Disable' : 'Enable') + '</button>' +
         '<button class="btn-sm btn-del" onclick="manageMember(\'' + m.id + '\',\'delete\')">Quit / Del</button>'
       : viewBtn;
-    return '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small></td>' +
+    return '<tr><td><strong>' + m.full_name + '</strong><br><small>' + (m.phone || m.email) + '</small>' + lockTag + '</td>' +
       '<td>' + (ROLE_META[m.role]?.label || m.role) + '<br><small>Reports: ' + rep1 + rep2 + '</small></td>' +
       '<td><span class="badge ' + (m.is_active ? 'online' : 'disabled') + '">' + (m.is_active ? 'Active' : 'Quit / Disabled') + '</span></td>' +
       '<td>' + actions + '</td></tr>';
   }).join('');
+}
+
+async function resetStaffDeviceLock(userId, staffName) {
+  if (!confirm('Reset mobile device lock for ' + staffName + ' so they can bind a new phone on next login?')) return;
+  const { error } = await sb.rpc('admin_reset_device_lock', { target_user_id: userId });
+  if (error) notify(error.message, true);
+  else {
+    notify('Phone device lock cleared for ' + staffName + '!');
+    const { data } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+    visibleProfiles = data || [];
+    renderMembers();
+  }
 }
 
 async function createMember(e) {
