@@ -2,17 +2,21 @@ let appSettings = {
   sales_config: { default_gst: 12, max_discount_pct: 15, invoice_prefix: 'MED', proforma_prefix: 'PRO', default_credit_days: 30, allow_negative_stock: false },
   access_config: { require_punch_selfie: false, allow_manual_map_pin: true, gps_ping_minutes: 3, geofence_meters: 250, enable_ai_chat: true, enable_mfg: true },
   role_rights: {},
-  user_overrides: {}
+  user_overrides: {},
+  dummy_distributors: [
+    { id: 'dummy_imphal', name: 'Imphal Valley Pharma Distributors (Dummy)', gstin: '14AABCI1234F1Z5', address: 'Thangal Bazar, Imphal, Manipur' },
+    { id: 'dummy_siliguri', name: 'North Bengal Medico Agency (Dummy)', gstin: '19AABCN5678G1Z2', address: 'Sevoke Road, Siliguri, WB' }
+  ]
 };
 
 const ALL_PERMS = [
-  { key: 'view_duty', label: 'Duty & Punch' },
-  { key: 'view_map', label: 'Live GPS Map' },
-  { key: 'create_order', label: 'Orders/Proforma' },
+  { key: 'view_duty', label: 'Duty & GPS' },
+  { key: 'view_map', label: 'Live Team GPS' },
+  { key: 'create_order', label: 'Orders/Dist Bill' },
   { key: 'view_clients', label: 'Clients & KYB' },
   { key: 'manage_beat', label: 'Assign Beat/Target' },
   { key: 'view_ai', label: 'AI Insights' },
-  { key: 'approve_bill', label: 'Approve Bills' },
+  { key: 'approve_bill', label: 'Medistore Letterhead' },
   { key: 'manage_stock', label: 'Manage Stock' },
   { key: 'manage_team', label: 'Manage Team' },
   { key: 'export_csv', label: 'Download CSV (VP/Super)' }
@@ -20,11 +24,13 @@ const ALL_PERMS = [
 
 const TEAM_ADMIN_ROLES = ['super_admin', 'vp', 'local_admin', 'hr'];
 const EXPORT_ADMIN_ROLES = ['super_admin', 'vp'];
+const COMPANY_BILL_ROLES = ['super_admin', 'vp', 'accounts_manager', 'accounts'];
 
 function isPermLocked(roleKey, permKey) {
   if (roleKey === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(permKey)) return true;
   if (permKey === 'manage_team' && !TEAM_ADMIN_ROLES.includes(roleKey)) return true;
   if (permKey === 'export_csv' && !EXPORT_ADMIN_ROLES.includes(roleKey)) return true;
+  if (permKey === 'approve_bill' && !COMPANY_BILL_ROLES.includes(roleKey)) return true;
   return false;
 }
 
@@ -34,6 +40,7 @@ function hasRight(permKey) {
   if (r === 'super_admin' || r === 'vp') return true;
   if (permKey === 'manage_team') return TEAM_ADMIN_ROLES.includes(r);
   if (permKey === 'export_csv') return EXPORT_ADMIN_ROLES.includes(r);
+  if (permKey === 'approve_bill') return COMPANY_BILL_ROLES.includes(r);
   if (isPermLocked(r, permKey)) return false;
 
   const userOv = appSettings.user_overrides?.[currentProfile.id];
@@ -60,6 +67,7 @@ async function initSettingsModule() {
     appSettings.access_config = Object.assign(appSettings.access_config, data.access_config || {});
     appSettings.role_rights = data.role_rights || {};
     appSettings.user_overrides = data.user_overrides || {};
+    if (Array.isArray(data.dummy_distributors)) appSettings.dummy_distributors = data.dummy_distributors;
   }
 
   if (!hasRight('view_duty')) document.getElementById('navDuty')?.classList.add('hidden');
@@ -68,15 +76,6 @@ async function initSettingsModule() {
   if (!hasRight('view_ai')) document.getElementById('navAi')?.classList.add('hidden');
   if (!appSettings.access_config.enable_ai_chat) document.getElementById('aiChatBox')?.classList.add('hidden');
   if (!appSettings.access_config.enable_mfg) document.getElementById('navMfg')?.classList.add('hidden');
-
-  if (!EXPORT_ADMIN_ROLES.includes(currentProfile.role)) {
-    document.getElementById('btnAdminExportClients')?.classList.add('hidden');
-  }
-
-  const maxDiscEl = document.getElementById('oDiscountPct');
-  if (maxDiscEl && !['super_admin', 'vp'].includes(currentProfile.role)) {
-    maxDiscEl.max = String(appSettings.sales_config.max_discount_pct ?? 15);
-  }
 
   if (!['super_admin', 'vp', 'local_admin'].includes(currentProfile.role)) return;
 
@@ -95,8 +94,8 @@ function buildSettingsHtml() {
     const label = ROLE_META[rk]?.label || rk;
     const cells = ALL_PERMS.map(p => {
       const locked = isPermLocked(rk, p.key);
-      const checkedByDefault = (rk === 'hr' && p.key === 'manage_team') ? 'checked' : '';
-      return '<td style="text-align:center;"><input type="checkbox" style="width:auto;" id="perm_' + rk + '_' + p.key + '" ' + checkedByDefault + ' ' + (locked ? 'disabled title="Locked by Security Policy"' : '') + ' /></td>';
+      const defOn = (rk === 'hr' && p.key === 'manage_team') || (['accounts', 'accounts_manager'].includes(rk) && p.key === 'approve_bill');
+      return '<td style="text-align:center;"><input type="checkbox" style="width:auto;" id="perm_' + rk + '_' + p.key + '" ' + (defOn ? 'checked' : '') + ' ' + (locked ? 'disabled' : '') + ' /></td>';
     }).join('');
     return '<tr><td><strong>' + label + '</strong></td>' + cells + '</tr>';
   }).join('');
@@ -105,7 +104,13 @@ function buildSettingsHtml() {
     '<label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:12.5px;"><input type="checkbox" style="width:auto;" id="uov_' + p.key + '" /> ' + p.label + '</label>'
   ).join('');
 
-  return '<div class="card"><h2>1. Sales, Discount & Billing Configuration</h2><div class="grid-2">' +
+  return '<div class="card"><h2>1. Dummy Distributors Master (For Reps Without Assigned Distributor)</h2>' +
+    '<p style="font-size:12px;color:#475569;">Add territory dummy distributors (e.g., Imphal, Siliguri) so reps without a paired distributor can still print valid Distributor Letterhead bills:</p>' +
+    '<div class="row-2" style="margin-bottom:10px;"><input id="newDummyName" type="text" placeholder="Dummy Distributor Firm Name *" /><input id="newDummyGst" type="text" placeholder="GSTIN (Optional)" /></div>' +
+    '<div class="row-2" style="margin-bottom:10px;"><input id="newDummyAddr" type="text" placeholder="Full Market Address *" /><button type="button" class="btn-checkpoint" onclick="addDummyDistributor()">+ Add Dummy Distributor</button></div>' +
+    '<div id="dummyDistListBox"></div></div>' +
+
+    '<div class="card"><h2>2. Sales, Discount & Billing Configuration</h2><div class="grid-2">' +
     '<div class="field"><label>Default GST Slab (%)</label><input type="number" id="cfgDefaultGst" value="12" /></div>' +
     '<div class="field"><label>Max Trade Discount (%)</label><input type="number" id="cfgMaxDisc" value="15" /></div>' +
     '<div class="field"><label>Company Invoice Prefix</label><input type="text" id="cfgInvPrefix" value="MED" /></div>' +
@@ -114,42 +119,54 @@ function buildSettingsHtml() {
     '<div class="field"><label>Negative Stock Policy</label><select id="cfgNegStock"><option value="false">Block Negative Stock</option><option value="true">Allow Negative Stock</option></select></div>' +
     '</div></div>' +
 
-    '<div class="card"><h2>2. Field Duty, GPS & Module Access Rules</h2><div class="grid-2">' +
-    '<div class="field"><label>Selfie on Punch-In</label><select id="cfgReqSelfie"><option value="false">Optional</option><option value="true">Mandatory</option></select></div>' +
-    '<div class="field"><label>Manual Map Pin Drop</label><select id="cfgManualPin"><option value="true">Allowed</option><option value="false">GPS Only</option></select></div>' +
-    '<div class="field"><label>Auto GPS Ping Interval (Mins)</label><input type="number" id="cfgGpsMins" value="3" min="1" max="30" /></div>' +
-    '<div class="field"><label>Client Geo-Fence Radius (Meters)</label><input type="number" id="cfgGeoMeters" value="250" /></div>' +
-    '<div class="field"><label>Executive AI Chat</label><select id="cfgAiChat"><option value="true">Enabled</option><option value="false">Hidden</option></select></div>' +
-    '<div class="field"><label>Manufacturing Module</label><select id="cfgMfgTab"><option value="true">Enabled</option><option value="false">Hidden</option></select></div>' +
-    '</div></div>' +
-
     '<div class="card"><h2>3. Team Role Permissions Matrix</h2>' +
-    '<p style="font-size:12px;color:#475569;">Only Super Admin, VP, Local Admin & HR can Add/Remove Team. Only VP & Super Admin can Download CSV Data.</p>' +
+    '<p style="font-size:12px;color:#475569;">Medistore Letterhead is locked strictly to Accounts, VP & Super Admin. Team Add/Remove is locked to Admin & HR.</p>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Team Role</th>' + ALL_PERMS.map(p => '<th style="text-align:center;">' + p.label + '</th>').join('') + '</tr></thead>' +
     '<tbody>' + matrixRows + '</tbody></table></div></div>' +
 
     '<div class="card"><h2>4. Individual Team Member Access Override</h2>' +
-    '<p style="font-size:12px;color:#475569;">Select any individual staff member to customize their allowed tabs:</p>' +
     '<div class="field"><label>Select Team Member</label><select id="cfgUserSelect" onchange="loadUserOverrideCheckboxes()"></select></div>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:12px;background:#f8fafc;border-radius:10px;border:1px solid #cbd5e1;">' + userChecks + '</div>' +
-    '<button type="button" class="btn-primary" style="margin-top:14px;" onclick="saveAllSettings()">Save All Settings, Role Rights & User Access</button></div>';
+    '<button type="button" class="btn-primary" style="margin-top:14px;" onclick="saveAllSettings()">Save All Settings, Dummy Distributors & User Rights</button></div>';
+}
+
+function renderDummyDistributorsList() {
+  const box = document.getElementById('dummyDistListBox');
+  if (!box) return;
+  box.innerHTML = (appSettings.dummy_distributors || []).map((d, idx) =>
+    '<div style="padding:7px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">' +
+    '<div><strong>' + d.name + '</strong> | GST: ' + (d.gstin || 'URP') + '<br><small>' + d.address + '</small></div>' +
+    '<button type="button" class="btn-sm btn-del" onclick="removeDummyDistributor(' + idx + ')">Remove</button></div>'
+  ).join('') || '<small>No dummy distributors added yet.</small>';
+}
+
+function addDummyDistributor() {
+  const name = document.getElementById('newDummyName')?.value.trim();
+  const gstin = document.getElementById('newDummyGst')?.value.trim() || 'URP';
+  const address = document.getElementById('newDummyAddr')?.value.trim();
+  if (!name || !address) { notify('Enter Dummy Distributor Name and Address.', true); return; }
+  appSettings.dummy_distributors.push({ id: 'dummy_' + Date.now(), name, gstin, address });
+  document.getElementById('newDummyName').value = '';
+  document.getElementById('newDummyGst').value = '';
+  document.getElementById('newDummyAddr').value = '';
+  renderDummyDistributorsList();
+  notify('Added to list — click "Save All Settings" below to store permanently.');
+}
+
+function removeDummyDistributor(idx) {
+  appSettings.dummy_distributors.splice(idx, 1);
+  renderDummyDistributorsList();
 }
 
 function populateSettingsForm() {
-  const s = appSettings.sales_config, a = appSettings.access_config;
+  renderDummyDistributorsList();
+  const s = appSettings.sales_config;
   document.getElementById('cfgDefaultGst').value = s.default_gst ?? 12;
   document.getElementById('cfgMaxDisc').value = s.max_discount_pct ?? 15;
   document.getElementById('cfgInvPrefix').value = s.invoice_prefix || 'MED';
   document.getElementById('cfgProPrefix').value = s.proforma_prefix || 'PRO';
   document.getElementById('cfgCreditDays').value = s.default_credit_days ?? 30;
   document.getElementById('cfgNegStock').value = String(Boolean(s.allow_negative_stock));
-
-  document.getElementById('cfgReqSelfie').value = String(Boolean(a.require_punch_selfie));
-  document.getElementById('cfgManualPin').value = String(a.allow_manual_map_pin !== false);
-  document.getElementById('cfgGpsMins').value = a.gps_ping_minutes ?? 3;
-  document.getElementById('cfgGeoMeters').value = a.geofence_meters ?? 250;
-  document.getElementById('cfgAiChat').value = String(a.enable_ai_chat !== false);
-  document.getElementById('cfgMfgTab').value = String(a.enable_mfg !== false);
 
   Object.entries(appSettings.role_rights || {}).forEach(([rk, perms]) => {
     Object.entries(perms || {}).forEach(([pk, val]) => {
@@ -174,10 +191,10 @@ function loadUserOverrideCheckboxes() {
     const cb = document.getElementById('uov_' + p.key);
     if (!cb) return;
     if (!member) { cb.checked = false; cb.disabled = true; return; }
-    const locked = isPermLocked(member.role, p.key);
-    cb.disabled = locked;
+    cb.disabled = isPermLocked(member.role, p.key);
     if (p.key === 'manage_team') { cb.checked = TEAM_ADMIN_ROLES.includes(member.role); return; }
     if (p.key === 'export_csv') { cb.checked = EXPORT_ADMIN_ROLES.includes(member.role); return; }
+    if (p.key === 'approve_bill') { cb.checked = COMPANY_BILL_ROLES.includes(member.role); return; }
     const ov = appSettings.user_overrides?.[uid];
     if (ov && typeof ov[p.key] === 'boolean') cb.checked = ov[p.key];
     else cb.checked = Boolean(appSettings.role_rights?.[member.role]?.[p.key]);
@@ -192,6 +209,7 @@ async function saveAllSettings() {
     ALL_PERMS.forEach(p => {
       if (p.key === 'manage_team') { newRights[rk][p.key] = TEAM_ADMIN_ROLES.includes(rk); return; }
       if (p.key === 'export_csv') { newRights[rk][p.key] = EXPORT_ADMIN_ROLES.includes(rk); return; }
+      if (p.key === 'approve_bill') { newRights[rk][p.key] = COMPANY_BILL_ROLES.includes(rk); return; }
       const cb = document.getElementById('perm_' + rk + '_' + p.key);
       newRights[rk][p.key] = cb && !cb.disabled ? cb.checked : false;
     });
@@ -205,6 +223,7 @@ async function saveAllSettings() {
     ALL_PERMS.forEach(p => {
       if (p.key === 'manage_team') { newOverrides[uid][p.key] = TEAM_ADMIN_ROLES.includes(member.role); return; }
       if (p.key === 'export_csv') { newOverrides[uid][p.key] = EXPORT_ADMIN_ROLES.includes(member.role); return; }
+      if (p.key === 'approve_bill') { newOverrides[uid][p.key] = COMPANY_BILL_ROLES.includes(member.role); return; }
       const cb = document.getElementById('uov_' + p.key);
       newOverrides[uid][p.key] = cb && !cb.disabled ? cb.checked : false;
     });
@@ -220,16 +239,10 @@ async function saveAllSettings() {
       default_credit_days: parseInt(document.getElementById('cfgCreditDays').value) || 30,
       allow_negative_stock: document.getElementById('cfgNegStock').value === 'true'
     },
-    access_config: {
-      require_punch_selfie: document.getElementById('cfgReqSelfie').value === 'true',
-      allow_manual_map_pin: document.getElementById('cfgManualPin').value === 'true',
-      gps_ping_minutes: parseInt(document.getElementById('cfgGpsMins').value) || 3,
-      geofence_meters: parseInt(document.getElementById('cfgGeoMeters').value) || 250,
-      enable_ai_chat: document.getElementById('cfgAiChat').value === 'true',
-      enable_mfg: document.getElementById('cfgMfgTab').value === 'true'
-    },
+    access_config: appSettings.access_config,
     role_rights: newRights,
     user_overrides: newOverrides,
+    dummy_distributors: appSettings.dummy_distributors,
     updated_at: new Date().toISOString()
   };
 
@@ -237,6 +250,6 @@ async function saveAllSettings() {
   if (error) notify(error.message, true);
   else {
     appSettings = payload;
-    notify('All Settings, Role Permissions & Team Member Access saved!');
+    notify('All Settings, Dummy Distributors & User Rights saved!');
   }
 }
