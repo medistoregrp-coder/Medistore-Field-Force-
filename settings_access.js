@@ -1,15 +1,44 @@
 let appSettings = {
-  sales_config: { default_gst: 12, max_discount_pct: 15, invoice_prefix: 'MED', proforma_prefix: 'PRO', allow_negative_stock: false },
-  access_config: { require_punch_selfie: false, gps_ping_minutes: 3, geofence_meters: 250, enable_ai_chat: true, enable_mfg: true },
-  role_rights: {}
+  sales_config: { default_gst: 12, max_discount_pct: 15, invoice_prefix: 'MED', proforma_prefix: 'PRO', default_credit_days: 30, allow_negative_stock: false },
+  access_config: { require_punch_selfie: false, allow_manual_map_pin: true, gps_ping_minutes: 3, geofence_meters: 250, enable_ai_chat: true, enable_mfg: true },
+  role_rights: {},
+  user_overrides: {}
 };
+
+const ALL_PERMS = [
+  { key: 'view_duty', label: 'Duty & Punch' },
+  { key: 'view_map', label: 'Live GPS Map' },
+  { key: 'create_order', label: 'Orders/Proforma' },
+  { key: 'view_clients', label: 'Clients & KYB' },
+  { key: 'manage_beat', label: 'Assign Beat/Target' },
+  { key: 'view_ai', label: 'AI Insights' },
+  { key: 'approve_bill', label: 'Approve Bills' },
+  { key: 'manage_stock', label: 'Manage Stock' },
+  { key: 'manage_team', label: 'Manage Team' },
+  { key: 'export_csv', label: 'Export CSV' }
+];
 
 function hasRight(permKey) {
   if (!currentProfile) return false;
   const r = currentProfile.role;
   if (r === 'super_admin' || r === 'vp') return true;
   if (r === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(permKey)) return false;
-  return Boolean(appSettings.role_rights?.[r]?.[permKey]);
+
+  const userOv = appSettings.user_overrides?.[currentProfile.id];
+  if (userOv && typeof userOv[permKey] === 'boolean') return userOv[permKey];
+
+  const roleVal = appSettings.role_rights?.[r]?.[permKey];
+  if (typeof roleVal === 'boolean') return roleVal;
+
+  // Safe defaults if not yet saved
+  if (['regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r)) {
+    return ['view_duty', 'view_map', 'create_order', 'view_clients', 'view_ai'].includes(permKey);
+  }
+  if (r === 'hr') return ['manage_team', 'view_clients'].includes(permKey);
+  if (['accounts_manager', 'accounts'].includes(r)) return ['approve_bill', 'manage_stock', 'export_csv'].includes(permKey);
+  if (['logistics_manager', 'logistics'].includes(r)) return ['manage_stock'].includes(permKey);
+  if (['channel_partner', 'stockist'].includes(r)) return ['create_order', 'view_clients', 'manage_stock'].includes(permKey);
+  return false;
 }
 
 async function initSettingsModule() {
@@ -19,94 +48,89 @@ async function initSettingsModule() {
     appSettings.sales_config = Object.assign(appSettings.sales_config, data.sales_config || {});
     appSettings.access_config = Object.assign(appSettings.access_config, data.access_config || {});
     appSettings.role_rights = data.role_rights || {};
+    appSettings.user_overrides = data.user_overrides || {};
   }
+
+  // Enforce tab visibility based on granular rights
+  if (!hasRight('view_duty')) document.getElementById('navDuty')?.classList.add('hidden');
+  if (!hasRight('create_order')) document.getElementById('navOrders')?.classList.add('hidden');
+  if (!hasRight('view_clients')) document.getElementById('navClients')?.classList.add('hidden');
+  if (!hasRight('view_ai')) document.getElementById('navAi')?.classList.add('hidden');
+  if (!appSettings.access_config.enable_ai_chat) document.getElementById('aiChatBox')?.classList.add('hidden');
+  if (!appSettings.access_config.enable_mfg) document.getElementById('navMfg')?.classList.add('hidden');
 
   const maxDiscEl = document.getElementById('oDiscountPct');
   if (maxDiscEl && !['super_admin', 'vp'].includes(currentProfile.role)) {
     maxDiscEl.max = String(appSettings.sales_config.max_discount_pct ?? 15);
   }
 
-  if (!appSettings.access_config.enable_ai_chat) document.getElementById('aiChatBox')?.classList.add('hidden');
-  if (!appSettings.access_config.enable_mfg) document.getElementById('navMfg')?.classList.add('hidden');
-
   if (!['super_admin', 'vp', 'local_admin'].includes(currentProfile.role)) return;
 
-  const navBar = document.querySelector('.nav') || document.getElementById('navProfile')?.parentElement;
-  if (navBar && !document.getElementById('navSettings')) {
-    const btn = document.createElement('button');
-    btn.id = 'navSettings';
-    btn.className = 'nav-btn';
-    btn.textContent = '⚙️ Settings & Access';
-    btn.onclick = () => showTab('settings');
-    navBar.appendChild(btn);
-  }
-
-  const mainContainer = document.getElementById('tabProfile')?.parentElement;
-  if (mainContainer && !document.getElementById('tabSettings')) {
-    const sec = document.createElement('div');
-    sec.id = 'tabSettings';
-    sec.className = 'hidden';
+  document.getElementById('navSettings')?.classList.remove('hidden');
+  const sec = document.getElementById('tabSettings');
+  if (sec) {
     sec.innerHTML = buildSettingsHtml();
-    mainContainer.appendChild(sec);
     populateSettingsForm();
   }
 }
 
 function buildSettingsHtml() {
   const roles = ['regional_manager', 'sales_manager', 'senior_sales', 'sales_rep', 'accounts_manager', 'accounts', 'logistics_manager', 'logistics', 'hr', 'channel_partner', 'stockist'];
-  const perms = [
-    { key: 'view_map', label: 'Live GPS Map' },
-    { key: 'create_order', label: 'Create Orders' },
-    { key: 'approve_bill', label: 'Approve GST Bills' },
-    { key: 'manage_stock', label: 'Manage Stock' },
-    { key: 'manage_team', label: 'Manage Staff' },
-    { key: 'export_csv', label: 'Export CSV' }
-  ];
 
   const matrixRows = roles.map(rk => {
     const label = ROLE_META[rk]?.label || rk;
-    const cells = perms.map(p => {
+    const cells = ALL_PERMS.map(p => {
       const locked = (rk === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(p.key));
       return '<td style="text-align:center;"><input type="checkbox" style="width:auto;" id="perm_' + rk + '_' + p.key + '" ' + (locked ? 'disabled title="Locked by Compliance"' : '') + ' /></td>';
     }).join('');
     return '<tr><td><strong>' + label + '</strong></td>' + cells + '</tr>';
   }).join('');
 
-  return '<div class="card"><h2>1. Sales & Billing Configuration</h2>' +
-    '<div class="grid-2">' +
+  const userChecks = ALL_PERMS.map(p =>
+    '<label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:12.5px;"><input type="checkbox" style="width:auto;" id="uov_' + p.key + '" /> ' + p.label + '</label>'
+  ).join('');
+
+  return '<div class="card"><h2>1. Sales, Discount & Billing Configuration</h2><div class="grid-2">' +
     '<div class="field"><label>Default GST Slab (%)</label><input type="number" id="cfgDefaultGst" value="12" /></div>' +
-    '<div class="field"><label>Max Allowed Trade Discount (%)</label><input type="number" id="cfgMaxDisc" value="15" /></div>' +
+    '<div class="field"><label>Max Trade Discount (%)</label><input type="number" id="cfgMaxDisc" value="15" /></div>' +
     '<div class="field"><label>Company Invoice Prefix</label><input type="text" id="cfgInvPrefix" value="MED" /></div>' +
     '<div class="field"><label>Distributor Proforma Prefix</label><input type="text" id="cfgProPrefix" value="PRO" /></div>' +
-    '<div class="field"><label>Allow Negative Stock?</label><select id="cfgNegStock"><option value="false">No (Strict Stock Check)</option><option value="true">Yes</option></select></div>' +
+    '<div class="field"><label>Default Credit Days</label><input type="number" id="cfgCreditDays" value="30" /></div>' +
+    '<div class="field"><label>Negative Stock Policy</label><select id="cfgNegStock"><option value="false">Block Negative Stock</option><option value="true">Allow Negative Stock</option></select></div>' +
     '</div></div>' +
 
-    '<div class="card"><h2>2. Field Access & GPS Configuration</h2>' +
-    '<div class="grid-2">' +
-    '<div class="field"><label>Require Selfie on Punch-In?</label><select id="cfgReqSelfie"><option value="false">Optional</option><option value="true">Mandatory</option></select></div>' +
+    '<div class="card"><h2>2. Field Duty, GPS & Module Access Rules</h2><div class="grid-2">' +
+    '<div class="field"><label>Selfie on Punch-In</label><select id="cfgReqSelfie"><option value="false">Optional</option><option value="true">Mandatory</option></select></div>' +
+    '<div class="field"><label>Manual Map Pin Drop</label><select id="cfgManualPin"><option value="true">Allowed</option><option value="false">GPS Only</option></select></div>' +
     '<div class="field"><label>Auto GPS Ping Interval (Mins)</label><input type="number" id="cfgGpsMins" value="3" min="1" max="30" /></div>' +
     '<div class="field"><label>Client Geo-Fence Radius (Meters)</label><input type="number" id="cfgGeoMeters" value="250" /></div>' +
-    '<div class="field"><label>Enable Executive AI Chat?</label><select id="cfgAiChat"><option value="true">Enabled</option><option value="false">Hidden</option></select></div>' +
-    '<div class="field"><label>Enable Manufacturing Tab?</label><select id="cfgMfgTab"><option value="true">Enabled</option><option value="false">Hidden</option></select></div>' +
+    '<div class="field"><label>Executive AI Chat</label><select id="cfgAiChat"><option value="true">Enabled</option><option value="false">Hidden</option></select></div>' +
+    '<div class="field"><label>Manufacturing Module</label><select id="cfgMfgTab"><option value="true">Enabled</option><option value="false">Hidden</option></select></div>' +
     '</div></div>' +
 
-    '<div class="card"><h2>3. User Rights & Role Permissions Matrix</h2>' +
-    '<p style="font-size:12.5px;color:#475569;">HR Live GPS & Billing permissions remain locked OFF for privacy compliance.</p>' +
-    '<div style="overflow-x:auto;"><table><thead><tr><th>Role</th>' + perms.map(p => '<th style="text-align:center;">' + p.label + '</th>').join('') + '</tr></thead>' +
-    '<tbody>' + matrixRows + '</tbody></table></div>' +
-    '<button type="button" class="btn-primary" style="margin-top:14px;" onclick="saveAllSettings()">Save All Settings & User Rights</button></div>';
+    '<div class="card"><h2>3. Team Role Permissions Matrix</h2>' +
+    '<p style="font-size:12px;color:#475569;">Configure module access by team role (HR GPS & Billing stay locked OFF).</p>' +
+    '<div style="overflow-x:auto;"><table><thead><tr><th>Team Role</th>' + ALL_PERMS.map(p => '<th style="text-align:center;">' + p.label + '</th>').join('') + '</tr></thead>' +
+    '<tbody>' + matrixRows + '</tbody></table></div></div>' +
+
+    '<div class="card"><h2>4. Individual Team Member Access Override</h2>' +
+    '<p style="font-size:12px;color:#475569;">Select any individual staff member to customize their exact module permissions:</p>' +
+    '<div class="field"><label>Select Team Member</label><select id="cfgUserSelect" onchange="loadUserOverrideCheckboxes()"></select></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:12px;background:#f8fafc;border-radius:10px;border:1px solid #cbd5e1;">' + userChecks + '</div>' +
+    '<button type="button" class="btn-primary" style="margin-top:14px;" onclick="saveAllSettings()">Save All Settings, Role Rights & User Access</button></div>';
 }
 
 function populateSettingsForm() {
-  const s = appSettings.sales_config;
-  const a = appSettings.access_config;
+  const s = appSettings.sales_config, a = appSettings.access_config;
   document.getElementById('cfgDefaultGst').value = s.default_gst ?? 12;
   document.getElementById('cfgMaxDisc').value = s.max_discount_pct ?? 15;
   document.getElementById('cfgInvPrefix').value = s.invoice_prefix || 'MED';
   document.getElementById('cfgProPrefix').value = s.proforma_prefix || 'PRO';
+  document.getElementById('cfgCreditDays').value = s.default_credit_days ?? 30;
   document.getElementById('cfgNegStock').value = String(Boolean(s.allow_negative_stock));
 
   document.getElementById('cfgReqSelfie').value = String(Boolean(a.require_punch_selfie));
+  document.getElementById('cfgManualPin').value = String(a.allow_manual_map_pin !== false);
   document.getElementById('cfgGpsMins').value = a.gps_ping_minutes ?? 3;
   document.getElementById('cfgGeoMeters').value = a.geofence_meters ?? 250;
   document.getElementById('cfgAiChat').value = String(a.enable_ai_chat !== false);
@@ -118,19 +142,51 @@ function populateSettingsForm() {
       if (cb && !cb.disabled) cb.checked = Boolean(val);
     });
   });
+
+  const uSel = document.getElementById('cfgUserSelect');
+  if (uSel) {
+    uSel.innerHTML = '<option value="">-- Select Staff Member --</option>' +
+      (visibleProfiles || []).filter(u => !['super_admin', 'vp'].includes(u.role)).map(u =>
+        '<option value="' + u.id + '">' + u.full_name + ' (' + (ROLE_META[u.role]?.label || u.role) + ')</option>'
+      ).join('');
+  }
+}
+
+function loadUserOverrideCheckboxes() {
+  const uid = document.getElementById('cfgUserSelect')?.value;
+  const member = (visibleProfiles || []).find(u => u.id === uid);
+  ALL_PERMS.forEach(p => {
+    const cb = document.getElementById('uov_' + p.key);
+    if (!cb) return;
+    if (!member) { cb.checked = false; cb.disabled = true; return; }
+    const locked = (member.role === 'hr' && ['view_map', 'create_order', 'approve_bill'].includes(p.key));
+    cb.disabled = locked;
+    const ov = appSettings.user_overrides?.[uid];
+    if (ov && typeof ov[p.key] === 'boolean') cb.checked = ov[p.key];
+    else cb.checked = Boolean(appSettings.role_rights?.[member.role]?.[p.key]);
+  });
 }
 
 async function saveAllSettings() {
   const roles = ['regional_manager', 'sales_manager', 'senior_sales', 'sales_rep', 'accounts_manager', 'accounts', 'logistics_manager', 'logistics', 'hr', 'channel_partner', 'stockist'];
-  const perms = ['view_map', 'create_order', 'approve_bill', 'manage_stock', 'manage_team', 'export_csv'];
   const newRights = {};
   roles.forEach(rk => {
     newRights[rk] = {};
-    perms.forEach(pk => {
-      const cb = document.getElementById('perm_' + rk + '_' + pk);
-      newRights[rk][pk] = cb && !cb.disabled ? cb.checked : false;
+    ALL_PERMS.forEach(p => {
+      const cb = document.getElementById('perm_' + rk + '_' + p.key);
+      newRights[rk][p.key] = cb && !cb.disabled ? cb.checked : false;
     });
   });
+
+  const uid = document.getElementById('cfgUserSelect')?.value;
+  const newOverrides = Object.assign({}, appSettings.user_overrides || {});
+  if (uid) {
+    newOverrides[uid] = {};
+    ALL_PERMS.forEach(p => {
+      const cb = document.getElementById('uov_' + p.key);
+      newOverrides[uid][p.key] = cb && !cb.disabled ? cb.checked : false;
+    });
+  }
 
   const payload = {
     company_id: currentProfile.company_id,
@@ -139,16 +195,19 @@ async function saveAllSettings() {
       max_discount_pct: parseFloat(document.getElementById('cfgMaxDisc').value) || 15,
       invoice_prefix: document.getElementById('cfgInvPrefix').value.trim() || 'MED',
       proforma_prefix: document.getElementById('cfgProPrefix').value.trim() || 'PRO',
+      default_credit_days: parseInt(document.getElementById('cfgCreditDays').value) || 30,
       allow_negative_stock: document.getElementById('cfgNegStock').value === 'true'
     },
     access_config: {
       require_punch_selfie: document.getElementById('cfgReqSelfie').value === 'true',
+      allow_manual_map_pin: document.getElementById('cfgManualPin').value === 'true',
       gps_ping_minutes: parseInt(document.getElementById('cfgGpsMins').value) || 3,
       geofence_meters: parseInt(document.getElementById('cfgGeoMeters').value) || 250,
       enable_ai_chat: document.getElementById('cfgAiChat').value === 'true',
       enable_mfg: document.getElementById('cfgMfgTab').value === 'true'
     },
     role_rights: newRights,
+    user_overrides: newOverrides,
     updated_at: new Date().toISOString()
   };
 
@@ -156,6 +215,6 @@ async function saveAllSettings() {
   if (error) notify(error.message, true);
   else {
     appSettings = payload;
-    notify('Sales Config, Access Rules & User Rights saved!');
+    notify('All Settings, Role Permissions & Team Member Access saved!');
   }
 }
