@@ -1,5 +1,6 @@
-const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
+const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
+
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
 let gpsAutoTimer = null, pendingFieldSelfie = null, customDivisions = ['Bitly', 'Himalayan Heat', 'Cool It', 'Taras'];
 
@@ -41,7 +42,7 @@ function filterHtmlTable(tbodyId, query) {
 function showTab(tab) {
   const alertBox = document.getElementById('globalAlert');
   if (alertBox) alertBox.classList.add('hidden');
-  ['sales', 'products', 'mfg', 'attendance', 'ops', 'stock', 'hr', 'reports', 'team', 'alerts', 'profile'].forEach(t => {
+  ['sales', 'products', 'mfg', 'attendance', 'ops', 'stock', 'hr', 'reports', 'team', 'alerts', 'profile', 'settings'].forEach(t => {
     const cap = t.charAt(0).toUpperCase() + t.slice(1);
     const el = document.getElementById('tab' + cap);
     if (el) el.classList.toggle('hidden', tab !== t);
@@ -49,7 +50,7 @@ function showTab(tab) {
     if (nav) nav.classList.toggle('active', tab === t);
   });
   if (tab === 'sales' && typeof leafletMap !== 'undefined' && leafletMap) {
-    setTimeout(() => leafletMap.invalidateSize(), 200);
+    setTimeout(() => leafletMap.invalidateSize(true), 200);
   }
 }
 
@@ -109,6 +110,8 @@ async function boot() {
     currentProfile = profile;
     const r = profile.role;
 
+    if (typeof initSettingsModule === 'function') await initSettingsModule().catch(() => {});
+
     try { await sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
     setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }).catch(() => {}); }, 45000);
 
@@ -126,7 +129,10 @@ async function boot() {
       document.getElementById('dutyBanner')?.classList.add('hidden');
       document.getElementById('liveRoadmapCard')?.classList.add('hidden');
     }
-    if (r === 'hr') document.getElementById('clientTableHeaderNote').textContent = '(HR Masked View: Category & Territory Only)';
+    if (r === 'hr') {
+      document.getElementById('liveRoadmapCard')?.classList.add('hidden');
+      document.getElementById('clientTableHeaderNote').textContent = '(HR Masked View: Category & Territory Only)';
+    }
     if (['super_admin', 'vp'].includes(r)) document.getElementById('productEditorCard')?.classList.remove('hidden');
 
     const canSeeAttendance = ['super_admin', 'vp', 'local_admin', 'hr', 'regional_manager', 'sales_manager', 'senior_sales', 'accounts_manager', 'logistics_manager'].includes(r);
@@ -150,7 +156,7 @@ async function boot() {
     ]);
 
     if (typeof renderEnhancedMyProfile === 'function') await renderEnhancedMyProfile().catch(() => {});
-    if (isSalesOrAdmin) await loadMyLiveRoadmap().catch(() => {});
+    if (isSalesOrAdmin && r !== 'hr') await loadMyLiveRoadmap().catch(() => {});
     if (canSeeAttendance) loadAttendanceAndRoutes().catch(() => {});
     if (typeof initOperationsModule === 'function') await initOperationsModule().catch(() => {});
     if (typeof initHrAndStockModule === 'function') await initHrAndStockModule().catch(() => {});
@@ -169,7 +175,7 @@ async function boot() {
 
 (function loadSdk() {
   const s = document.createElement('script');
-  s.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+  s.src = 'https://jsdelivr.net';
   s.onload = boot;
   document.head.appendChild(s);
 })();
