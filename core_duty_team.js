@@ -171,27 +171,51 @@ function renderMembers() {
 
 async function createMember(e) {
   e.preventDefault();
-  const btn = document.getElementById('createMemberBtn'); btn.disabled = true;
-  const { error } = await sb.rpc('admin_create_member', {
-    new_login_id: document.getElementById('mLoginId').value.trim(),
-    new_password: document.getElementById('mPass').value,
-    new_full_name: document.getElementById('mName').value.trim(),
-    new_role: document.getElementById('mRole').value,
-    new_phone: null,
-    assign_manager_id: document.getElementById('mManager').value || null,
-    assign_co_manager_id: document.getElementById('mCoManager')?.value || null,
-    assign_partner_id: document.getElementById('mPairedPartner')?.value || null,
-    new_territory: document.getElementById('mTerritory').value.trim() || null,
-    new_emp_code: document.getElementById('mCode').value.trim() || null
-  });
-  if (error) notify(error.message, true);
-  else { notify('Account created!'); e.target.reset(); const { data } = await sb.from('user_profiles').select('*'); visibleProfiles = data || []; renderMembers(); }
-  btn.disabled = false;
+  if (!['super_admin', 'vp', 'local_admin', 'hr'].includes(currentProfile.role)) {
+    notify('Only Super Admin, VP, Local Admin, or HR can add team members.', true);
+    return;
+  }
+  const btn = document.getElementById('createMemberBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const { error } = await sb.rpc('admin_create_member', {
+      new_login_id: document.getElementById('mLoginId').value.trim(),
+      new_password: document.getElementById('mPass').value,
+      new_full_name: document.getElementById('mName').value.trim(),
+      new_role: document.getElementById('mRole').value,
+      new_phone: null,
+      assign_manager_id: document.getElementById('mManager')?.value || null,
+      assign_co_manager_id: document.getElementById('mCoManager')?.value || null,
+      assign_partner_id: document.getElementById('mPairedPartner')?.value || null,
+      new_territory: document.getElementById('mTerritory')?.value.trim() || null,
+      new_emp_code: document.getElementById('mCode')?.value.trim() || null
+    });
+    if (error) notify(error.message, true);
+    else {
+      notify('Team member account created!');
+      e.target.reset();
+      const { data } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+      visibleProfiles = data || [];
+      renderMembers();
+    }
+  } catch (err) {
+    notify('Create error: ' + err.message, true);
+  }
+  if (btn) btn.disabled = false;
 }
 
 async function manageMember(id, action) {
+  if (!['super_admin', 'vp', 'local_admin', 'hr'].includes(currentProfile.role)) {
+    notify('Only Super Admin, VP, Local Admin, or HR can manage team members.', true);
+    return;
+  }
   if (action === 'delete' && !confirm('Mark this staff member as quit and permanently remove their login ID?')) return;
   const { error } = await sb.rpc('admin_manage_member', { target_user_id: id, action_type: action });
   if (error) notify(error.message, true);
-  else { notify(action === 'delete' ? 'Employee removed from directory.' : 'Status updated.'); const { data } = await sb.from('user_profiles').select('*'); visibleProfiles = data || []; renderMembers(); }
+  else {
+    notify(action === 'delete' ? 'Employee removed from directory.' : 'Status updated.');
+    const { data } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+    visibleProfiles = data || [];
+    renderMembers();
+  }
 }
