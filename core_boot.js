@@ -51,6 +51,22 @@ function showTab(tab) {
     if (nav) nav.classList.toggle('active', tab === t);
   });
 
+  // Always refresh dynamic tabs cleanly
+  if (tab === 'alerts') {
+    if (['super_admin', 'vp', 'local_admin', 'hr'].includes(currentProfile?.role)) {
+      document.getElementById('broadcastCard')?.classList.remove('hidden');
+    }
+    if (typeof loadNotifications === 'function') loadNotifications().catch(() => {});
+  }
+  if (tab === 'profile' && typeof renderEnhancedMyProfile === 'function') {
+    renderEnhancedMyProfile().catch(() => {});
+  }
+  if (tab === 'team') {
+    if (typeof populateAllowedRoles === 'function') populateAllowedRoles(currentProfile.role);
+    if (typeof filterReportingManagers === 'function') filterReportingManagers();
+    if (typeof renderMembers === 'function') renderMembers();
+  }
+
   if (!loadedTabsCache[tab]) {
     loadedTabsCache[tab] = true;
     if (tab === 'duty' && typeof plotAllTeamLiveOnMap === 'function') plotAllTeamLiveOnMap().catch(() => {});
@@ -61,9 +77,8 @@ function showTab(tab) {
     if (tab === 'products' && typeof loadProducts === 'function') loadProducts().catch(() => {});
     if (tab === 'attendance' && typeof loadAttendanceAndRoutes === 'function') loadAttendanceAndRoutes().catch(() => {});
     if (tab === 'ops' && typeof initOperationsModule === 'function') initOperationsModule().catch(() => {});
-    if ((tab === 'stock' || tab === 'hr' || tab === 'alerts') && typeof initHrAndStockModule === 'function') initHrAndStockModule().catch(() => {});
+    if ((tab === 'stock' || tab === 'hr') && typeof initHrAndStockModule === 'function') initHrAndStockModule().catch(() => {});
     if (tab === 'mfg' && typeof initManufacturingModule === 'function') initManufacturingModule().catch(() => {});
-    if (tab === 'profile' && typeof renderEnhancedMyProfile === 'function') renderEnhancedMyProfile().catch(() => {});
   }
 
   if (tab === 'duty' && typeof leafletMap !== 'undefined' && leafletMap) {
@@ -174,6 +189,7 @@ async function boot() {
 
     if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
       document.getElementById('navTeam')?.classList.remove('hidden');
+      document.getElementById('broadcastCard')?.classList.remove('hidden');
       if (typeof populateAllowedRoles === 'function') populateAllowedRoles(r);
       if (typeof filterReportingManagers === 'function') filterReportingManagers();
       if (typeof renderMembers === 'function') renderMembers();
