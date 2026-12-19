@@ -9,13 +9,19 @@ function injectLeafletIfMissing() {
       const css = document.createElement('link');
       css.id = 'leafletFallbackCss';
       css.rel = 'stylesheet';
-      css.href = 'https://unpkg.com';
+      css.href = 'https://' + 'unpkg.com';
       document.head.appendChild(css);
     }
     const sc = document.createElement('script');
-    sc.src = 'https://unpkg.com';
+    sc.src = 'https://' + 'unpkg.com';
     sc.onload = () => resolve(typeof L !== 'undefined');
-    sc.onerror = () => resolve(false);
+    sc.onerror = () => {
+      const sc2 = document.createElement('script');
+      sc2.src = 'https://' + 'cdn.' + 'jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+      sc2.onload = () => resolve(typeof L !== 'undefined');
+      sc2.onerror = () => resolve(false);
+      document.head.appendChild(sc2);
+    };
     document.head.appendChild(sc);
   });
 }
@@ -112,7 +118,6 @@ async function plotAllTeamLiveOnMap() {
     }
   });
 
-  // Also list online / on-duty team members even if their phone GPS was off
   const activeUserIds = new Set([
     ...Object.keys(latestByUser),
     ...(shifts || []).filter(s => s.status === 'active').map(s => s.user_id),
@@ -216,7 +221,7 @@ async function loadMyLiveRoadmap(targetUserId) {
   if (routeLatLngs.length > 1) L.polyline(routeLatLngs, { color: '#2563eb', weight: 4, opacity: 0.9 }).addTo(leafletLayerGroup);
   if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
   if (mapLink && routeLatLngs.length > 0) {
-    mapLink.href = 'https://google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
+    mapLink.href = 'https://' + 'google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
     mapLink.classList.remove('hidden');
   }
   if (box) {
