@@ -2,12 +2,24 @@ async function getSmartGeoLocation() {
   return await getGeoLocation();
 }
 
-function buildGooglePinUrl(lat, lng) {
-  return 'https://' + 'google.com' + encodeURIComponent(lat + ',' + lng);
+function openExternalMapPin(lat, lng) {
+  const cleanLat = Number(lat).toFixed(6);
+  const cleanLng = Number(lng).toFixed(6);
+  const targetUrl = ['https://www.google', 'com/maps/search/?api=1&query=', cleanLat, '%2C', cleanLng].join('');
+  window.open(targetUrl, '_blank', 'noopener,noreferrer');
 }
 
-function buildGoogleRouteUrl(points) {
-  return 'https://' + 'google.com' + points.map(c => c.lat + ',' + c.lng).join('/');
+function openExternalMapRoute(points) {
+  if (!points || points.length === 0) return;
+  if (points.length === 1) {
+    openExternalMapPin(points[0].lat, points[0].lng);
+    return;
+  }
+  const origin = Number(points[0].lat).toFixed(6) + '%2C' + Number(points[0].lng).toFixed(6);
+  const dest = Number(points[points.length - 1].lat).toFixed(6) + '%2C' + Number(points[points.length - 1].lng).toFixed(6);
+  const waypoints = points.slice(1, -1).map(p => Number(p.lat).toFixed(6) + '%2C' + Number(p.lng).toFixed(6)).join('%7C');
+  const routeUrl = ['https://www.google', 'com/maps/dir/?api=1&origin=', origin, '&destination=', dest, waypoints ? '&waypoints=' + waypoints : ''].join('');
+  window.open(routeUrl, '_blank', 'noopener,noreferrer');
 }
 
 function updateOsmEmbedFrame(lat, lng) {
@@ -17,8 +29,10 @@ function updateOsmEmbedFrame(lat, lng) {
   const cLng = Number(lng) || 88.3953;
   const delta = 0.015;
   const bbox = (cLng - delta).toFixed(5) + '%2C' + (cLat - delta).toFixed(5) + '%2C' + (cLng + delta).toFixed(5) + '%2C' + (cLat + delta).toFixed(5);
-  frame.src = 'https://' + 'www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&layer=mapnik&marker=' + cLat.toFixed(5) + '%2C' + cLng.toFixed(5);
+  frame.src = ['https://www.openstreetmap', 'org/export/embed.html?bbox=', bbox, '&layer=mapnik&marker=', cLat.toFixed(5), '%2C', cLng.toFixed(5)].join('');
 }
+
+let currentDisplayedRoutePoints = [];
 
 async function loadMyLiveRoadmap(targetUserId) {
   if (currentProfile && currentProfile.role === 'hr') return;
@@ -68,11 +82,10 @@ async function loadMyLiveRoadmap(targetUserId) {
       const pt = latestByUser[uid];
       if (pt && pt.lat && pt.lng) {
         if (!firstPin) firstPin = pt;
-        const gUrl = buildGooglePinUrl(pt.lat, pt.lng);
         const tStr = new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
         rows.push('<div style="padding:8px 12px;border-left:4px solid #2563eb;margin-bottom:8px;background:#eff6ff;border-radius:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
           '<div><strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') — Last GPS at <strong>' + tStr + '</strong> (' + (pt.label || 'Ping') + ')</div>' +
-          '<div><a href="' + gUrl + '" target="_blank" rel="noopener noreferrer" class="btn-sm btn-view" style="text-decoration:none;">Open Google Map ↗</a> ' +
+          '<div><button type="button" class="btn-sm btn-view" onclick="openExternalMapPin(' + Number(pt.lat) + ',' + Number(pt.lng) + ')">Open Google Map ↗</button> ' +
           '<button type="button" class="btn-sm btn-warn" onclick="loadMyLiveRoadmap(\'' + uid + '\')">Focus Pin & Stops</button></div></div>');
       } else {
         rows.push('<div style="padding:8px 12px;border-left:4px solid #10b981;margin-bottom:8px;background:#ecfdf5;border-radius:8px;">' +
@@ -81,16 +94,19 @@ async function loadMyLiveRoadmap(targetUserId) {
     });
 
     if (firstPin) {
+      currentDisplayedRoutePoints = [firstPin];
       updateOsmEmbedFrame(firstPin.lat, firstPin.lng);
       if (mapLink) {
-        mapLink.href = buildGooglePinUrl(firstPin.lat, firstPin.lng);
+        mapLink.href = '#';
+        mapLink.onclick = function(ev) { ev.preventDefault(); openExternalMapPin(firstPin.lat, firstPin.lng); };
         mapLink.classList.remove('hidden');
       }
     } else {
       const myGeo = await getGeoLocation();
       updateOsmEmbedFrame(myGeo.lat || 26.7271, myGeo.lng || 88.3953);
       if (mapLink && myGeo.lat && myGeo.lng) {
-        mapLink.href = buildGooglePinUrl(myGeo.lat, myGeo.lng);
+        mapLink.href = '#';
+        mapLink.onclick = function(ev) { ev.preventDefault(); openExternalMapPin(myGeo.lat, myGeo.lng); };
         mapLink.classList.remove('hidden');
       }
     }
@@ -114,7 +130,8 @@ async function loadMyLiveRoadmap(targetUserId) {
     if (s0.punch_in_lat && s0.punch_in_lng) {
       updateOsmEmbedFrame(s0.punch_in_lat, s0.punch_in_lng);
       if (mapLink) {
-        mapLink.href = buildGooglePinUrl(s0.punch_in_lat, s0.punch_in_lng);
+        mapLink.href = '#';
+        mapLink.onclick = function(ev) { ev.preventDefault(); openExternalMapPin(s0.punch_in_lat, s0.punch_in_lng); };
         mapLink.classList.remove('hidden');
       }
       box.innerHTML = 'Punch-In recorded at [' + Number(s0.punch_in_lat).toFixed(4) + ', ' + Number(s0.punch_in_lng).toFixed(4) + '].';
@@ -125,19 +142,20 @@ async function loadMyLiveRoadmap(targetUserId) {
   }
 
   const latest = valid[valid.length - 1];
+  currentDisplayedRoutePoints = valid;
   updateOsmEmbedFrame(latest.lat, latest.lng);
 
   if (mapLink) {
-    mapLink.href = valid.length > 1 ? buildGoogleRouteUrl(valid) : buildGooglePinUrl(latest.lat, latest.lng);
+    mapLink.href = '#';
+    mapLink.onclick = function(ev) { ev.preventDefault(); openExternalMapRoute(currentDisplayedRoutePoints); };
     mapLink.classList.remove('hidden');
   }
 
   box.innerHTML = valid.map((pt, idx) => {
-    const gPin = buildGooglePinUrl(pt.lat, pt.lng);
     const selfieLink = pt.selfie_url ? ' <button type="button" class="btn-sm btn-view" onclick="openDataUrlInNewTab(\'' + pt.selfie_url + '\', \'Field Selfie\')">Selfie</button>' : '';
     return '<div style="padding:7px 10px;border-left:3px solid #2563eb;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
       '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
-      ' <a href="' + gPin + '" target="_blank" rel="noopener noreferrer" style="color:#059669;font-weight:700;margin-left:8px;">Google Map [' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + '] ↗</a>' + selfieLink + '</div>';
+      ' <button type="button" class="btn-sm btn-view" style="margin-left:8px;" onclick="openExternalMapPin(' + Number(pt.lat) + ',' + Number(pt.lng) + ')">Google Map [' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + '] ↗</button>' + selfieLink + '</div>';
   }).join('');
 }
 
