@@ -90,8 +90,15 @@
     '<div class="card"><div class="card-header"><h2>Recent Orders & Bills</h2><input type="text" placeholder="Filter orders..." oninput="filterHtmlTable(\'ordersTable\', this.value)" style="width:165px;padding:5px 9px;" /></div>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Order</th><th>Client & Scheme</th><th>Bill</th><th>Total</th><th>Action</th></tr></thead><tbody id="ordersTable"></tbody></table></div></div></div>';
 
-  // MODULE 3: CLIENTS & VISITS (Team Upload CSV Allowed; Export CSV Strictly VP & Super Admin Only)
+  // MODULE 3: CLIENTS & VISITS
   document.getElementById('tabClients').innerHTML =
+    '<div class="card" style="background:#ecfdf5;border:1.5px solid #10b981;"><div class="card-header" style="margin-bottom:6px;"><h2>Upload Retail / Client List CSV (Team Upload Allowed)</h2>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+    '<label class="btn-punch-in" style="cursor:pointer;font-size:12px;padding:8px 14px;">↑ Choose & Upload CSV File <input type="file" accept=".csv" onchange="importBillsOrPartiesCsv(event)" style="display:none;" /></label>' +
+    '<button type="button" class="btn-refresh" onclick="downloadClientCsvSample()">Sample CSV</button>' +
+    '<button id="btnAdminExportClients" class="btn-refresh hidden" onclick="exportClientsCsvAdminOnly()">↓ Export Data (VP/Super)</button></div></div>' +
+    '<div style="font-size:12px;color:#065f46;">CSV Columns: <strong>Category</strong>, <strong>Shop Name</strong>, <strong>Owner Name</strong>, <strong>Mobile</strong>, <strong>Address</strong>, <strong>Beat Day</strong>, <strong>Beat Area</strong>, <strong>GST</strong>, <strong>FSSAI</strong>.</div></div>' +
+
     '<div class="card"><div class="card-header"><h2>Today\'s Beat Visit Checklist</h2><div style="display:flex;gap:8px;"><select id="beatChecklistDayFilter" onchange="renderDailyBeatVisitChecklist()" style="width:140px;padding:6px 10px;"><option value="today">Today\'s Beat</option><option value="all">All Beats</option><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option></select><button class="btn-refresh" onclick="renderDailyBeatVisitChecklist()">Refresh</button></div></div>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Client Outlet</th><th>Last Visit</th><th>Outcome</th><th>Action</th></tr></thead><tbody id="dailyBeatChecklistTable"></tbody></table></div></div>' +
 
@@ -99,13 +106,10 @@
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input id="clientSearchInput" type="text" placeholder="Search shop, phone..." oninput="renderFilteredParties()" style="width:150px;padding:6px 10px;" />' +
     '<select id="clientFilterType" onchange="renderFilteredParties()" style="width:120px;padding:6px 10px;"><option value="all">All Types</option><option value="retail">Retail</option><option value="depot_store">Depot</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor</option></select>' +
     '<select id="clientBeatFilter" onchange="renderFilteredParties()" style="width:115px;padding:6px 10px;"><option value="all">All Days</option><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option></select>' +
-    '<label id="btnTeamUploadClients" class="btn-refresh" style="cursor:pointer;margin:0;background:#fef3c7;border-color:#f59e0b;color:#92400e;">↑ Upload Client/Retail CSV <input type="file" accept=".csv" onchange="importBillsOrPartiesCsv(event)" style="display:none;" /></label>' +
-    '<button type="button" class="btn-refresh" onclick="downloadClientCsvSample()">Sample CSV</button>' +
-    '<button id="btnAdminExportClients" class="btn-refresh hidden" onclick="exportClientsCsvAdminOnly()">↓ Export Data (VP/Super)</button>' +
     '<button class="btn-refresh" onclick="loadParties()">Refresh</button></div></div>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Shop & Beat</th><th>Owner & Phone</th><th>Address</th><th>GST/FSSAI</th><th>Rep</th><th>Action</th></tr></thead><tbody id="partiesTable"></tbody></table></div></div>' +
 
-    '<div class="card" id="partyFormCard"><h2>Add New Client / Partner</h2><form onsubmit="saveParty(event)">' +
+    '<div class="card" id="partyFormCard"><h2>Add Single Client / Partner</h2><form onsubmit="saveParty(event)">' +
     '<div class="row-2"><div class="field"><label>Category</label><select id="pBizType" onchange="toggleWholesaleFields()"><option value="retail">Retail Store</option><option value="depot_store">Depot Store</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor</option></select></div><div class="field"><label>Assigned Partner</label><select id="pDistributor"><option value="">-- Select Partner --</option></select></div></div>' +
     '<div class="row-2"><div class="field"><label>Beat Day</label><select id="pBeatDay"><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option></select></div><div class="field"><label>Beat Area</label><input id="pBeatArea" type="text" /></div></div>' +
     '<div class="row-2"><div class="field"><label>Shop Name *</label><input id="pShopName" type="text" required /></div><div class="field"><label>Owner Name *</label><input id="pOwnerName" type="text" required /></div></div>' +
@@ -141,10 +145,51 @@
     '<div id="aiChatBox" class="kyb-box" style="margin-top:14px;"><h4>Ask AI Business Assistant</h4>' +
     '<form onsubmit="askAiReportAssistant(event)" class="row-2"><input id="aiChatInput" type="text" placeholder="Ask: best products, slow products, unpaid dues, top clients, active team..." required /><button type="submit" class="btn-primary">Ask AI</button></form>' +
     '<div id="aiChatResponse" style="margin-top:10px;font-size:13px;line-height:1.5;"></div></div></div>';
+
+  // MODULE 11: TEAM 360° & STAFF DIRECTORY
+  document.getElementById('tabTeam').innerHTML =
+    '<div class="grid-2"><div class="card"><h2>Issue New Staff / Distributor Login ID</h2><form onsubmit="createMember(event)">' +
+    '<div class="field"><label>Full Name / Firm *</label><input id="mName" type="text" required /></div>' +
+    '<div class="row-2"><div class="field"><label>Emp / Partner Code</label><input id="mCode" type="text" /></div><div class="field"><label>Territory / HQ</label><input id="mTerritory" type="text" /></div></div>' +
+    '<div class="row-2"><div class="field"><label>Login ID (Email or Mobile) *</label><input id="mLoginId" type="text" required /></div><div class="field"><label>Password *</label><input id="mPass" type="text" required minlength="6" /></div></div>' +
+    '<div class="row-2"><div class="field"><label>Role</label><select id="mRole" onchange="filterReportingManagers()"></select></div><div class="field"><label>Primary Senior</label><select id="mManager"></select></div></div>' +
+    '<div class="row-2"><div class="field"><label>2nd Manager</label><select id="mCoManager"></select></div><div class="field"><label>Assigned Partner</label><select id="mPairedPartner"></select></div></div>' +
+    '<button type="submit" id="createMemberBtn" class="btn-primary">Create ID & Activate</button></form></div>' +
+    '<div class="card"><div class="card-header"><h2>Staff & Partner Directory (Click 360° / Promote)</h2><input type="text" placeholder="Filter staff..." oninput="filterHtmlTable(\'membersTable\', this.value)" style="width:165px;padding:5px 9px;" /></div>' +
+    '<div style="overflow-x:auto;"><table><thead><tr><th>Name & ID</th><th>Role & Reporting</th><th>Status</th><th>Action</th></tr></thead><tbody id="membersTable"></tbody></table></div></div></div>';
+
+  // MODULE 13: BROADCASTS & ALERTS
+  document.getElementById('tabAlerts').innerHTML =
+    '<div class="card hidden" id="broadcastCard"><h2>Publish Flash Broadcast</h2><form onsubmit="sendBroadcastAlert(event)">' +
+    '<div class="field"><label>Headline *</label><input id="bcTitle" type="text" required /></div>' +
+    '<div class="field"><label>Message *</label><textarea id="bcBody" rows="3" required></textarea></div>' +
+    '<button type="submit" class="btn-primary">Publish Broadcast</button></form></div>' +
+    '<div class="card"><div class="card-header"><h2>Notification & Broadcast Feed</h2><div style="display:flex;gap:8px;"><button class="btn-refresh" onclick="markAllNotificationsRead()">Mark Read</button><button class="btn-refresh" onclick="loadNotifications()">Refresh</button></div></div>' +
+    '<div id="notifListBox">Loading alerts...</div></div>';
+
+  // MODULE 14: MY PROFILE
+  document.getElementById('tabProfile').innerHTML =
+    '<div class="card-header"><h2>My Profile, Reporting Line & Promotion History</h2><button class="btn-refresh" onclick="renderEnhancedMyProfile()">Refresh Profile</button></div>' +
+    '<div id="myProfileSummary" class="meta-grid"></div>' +
+    '<h3 style="margin:14px 0 8px;font-size:14px;color:#064e3b;">My Promotion & Role History</h3><div id="myPromotionTimeline"></div>';
+
+  // MODALS (CLIENT 360° & EMPLOYEE 360°)
+  document.getElementById('modalsRoot').innerHTML =
+    '<div id="partyModal" class="modal-backdrop hidden" onclick="if(event.target===this) closePartyModal()"><div class="modal-card"><div class="modal-top"><div><h2 id="pmTitle" style="margin:0;font-size:18px;">Client Details</h2><p id="pmSub" style="margin:3px 0 0;font-size:12px;color:#a7f3d0;">360° Record</p></div><button onclick="closePartyModal()" class="btn-logout">Close</button></div>' +
+    '<div class="modal-body"><div id="pmDetailsGrid" class="meta-grid"></div><div id="managerTransferBox" class="kyb-box hidden"><h4>Reassign or Remove Client</h4><div class="row-2"><select id="transferRepSelect"></select><button type="button" onclick="confirmPartyTransfer()" class="btn-primary">Assign</button></div>' +
+    '<div style="margin-top:10px;text-align:right;"><button type="button" onclick="deletePartyApproved()" class="btn-del" style="padding:8px 14px;border-radius:8px;border:none;font-weight:700;cursor:pointer;">Remove Client</button></div></div></div></div></div>' +
+
+    '<div id="employeeModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeEmployeeModal()"><div class="modal-card"><div class="modal-top"><div><h2 id="emTitle" style="margin:0;font-size:18px;">Employee 360° Profile</h2><p id="emSub" style="margin:3px 0 0;font-size:12px;color:#a7f3d0;">Role & Hierarchy</p></div><button onclick="closeEmployeeModal()" class="btn-logout">Close</button></div>' +
+    '<div class="modal-body"><div id="emDetailsGrid" class="meta-grid"></div><h4 style="margin:10px 0 6px;font-size:13px;color:#064e3b;">Promotion History</h4><div id="emPromoHistory" style="margin-bottom:14px;"></div>' +
+    '<div id="emPromoteBox" class="kyb-box hidden"><h4>Promote / Reassign Dual Reporting / Assign Partner</h4><form onsubmit="saveEmployeePromotion(event)">' +
+    '<div class="row-2"><div class="field"><label>New Role</label><select id="emNewRole"></select></div><div class="field"><label>Primary Senior</label><select id="emNewManager"></select></div></div>' +
+    '<div class="row-2"><div class="field"><label>2nd Manager</label><select id="emNewCoManager"></select></div><div class="field"><label>Assigned Partner</label><select id="emNewPartner"></select></div></div>' +
+    '<div class="row-2"><div class="field"><label>Territory</label><input id="emNewTerritory" type="text" /></div><div class="field"><label>Remark</label><input id="emPromoNote" type="text" /></div></div>' +
+    '<button type="submit" class="btn-primary">Save Update</button></form></div></div></div></div>';
 })();
 
 function downloadClientCsvSample() {
-  const sample = 'Category,Shop Name,Owner Name,Mobile,Address,GST,FSSAI\nretail,City Care Chemist,Rahul Sharma,9832011122,Hill Cart Road Siliguri,19AABCU9603R1ZM,12821001000123\n';
+  const sample = 'Category,Shop Name,Owner Name,Mobile,Address,Beat Day,Beat Area,GST,FSSAI\nretail,City Care Chemist,Rahul Sharma,9832011122,Hill Cart Road Siliguri,Monday,Hill Cart Road,19AABCU9603R1ZM,12821001000123\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([sample], { type: 'text/csv;charset=utf-8;' }));
   a.download = 'Client_Upload_Sample.csv';
