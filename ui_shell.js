@@ -48,7 +48,7 @@
       '<div id="tabSettings" class="hidden"></div>' +
     '</div><div id="modalsRoot"></div>';
 
-  // MODULE 1: FIELD DUTY & LIVE TEAM GPS MAP ONLY
+  // MODULE 1: DUTY & LIVE TEAM GPS MAP
   document.getElementById('tabDuty').innerHTML =
     '<div id="dutyBanner" class="duty-banner"><div><strong style="font-size:15px;color:#064e3b;">Daily Field Duty & GPS + Selfie</strong>' +
     '<div id="todayBeatHighlight" style="font-size:12.5px;font-weight:800;color:#065f46;margin-top:3px;">Checking beat...</div>' +
@@ -72,7 +72,7 @@
     '<div id="realInteractiveMap"></div>' +
     '<div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Loading live team positions...</div></div>';
 
-  // MODULE 2: ORDERS & PROFORMA ONLY
+  // MODULE 2: ORDERS & PROFORMA
   document.getElementById('tabOrders').innerHTML =
     '<div class="grid-2"><div class="card" id="orderFormCard"><h2>Create Order / Distributor Proforma</h2><form onsubmit="submitOrder(event)">' +
     '<div class="row-2"><div class="field"><label>Active Client</label><select id="oParty" required onchange="updateOrderRate()"></select></div>' +
@@ -90,16 +90,19 @@
     '<div class="card"><div class="card-header"><h2>Recent Orders & Bills</h2><input type="text" placeholder="Filter orders..." oninput="filterHtmlTable(\'ordersTable\', this.value)" style="width:165px;padding:5px 9px;" /></div>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Order</th><th>Client & Scheme</th><th>Bill</th><th>Total</th><th>Action</th></tr></thead><tbody id="ordersTable"></tbody></table></div></div></div>';
 
-  // MODULE 3: CLIENTS & DAILY VISITS ONLY
+  // MODULE 3: CLIENTS & VISITS (Team Upload CSV Allowed; Export CSV Strictly VP & Super Admin Only)
   document.getElementById('tabClients').innerHTML =
     '<div class="card"><div class="card-header"><h2>Today\'s Beat Visit Checklist</h2><div style="display:flex;gap:8px;"><select id="beatChecklistDayFilter" onchange="renderDailyBeatVisitChecklist()" style="width:140px;padding:6px 10px;"><option value="today">Today\'s Beat</option><option value="all">All Beats</option><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option></select><button class="btn-refresh" onclick="renderDailyBeatVisitChecklist()">Refresh</button></div></div>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Client Outlet</th><th>Last Visit</th><th>Outcome</th><th>Action</th></tr></thead><tbody id="dailyBeatChecklistTable"></tbody></table></div></div>' +
 
     '<div class="card"><div class="card-header"><h2>Client Directory <small id="clientTableHeaderNote" style="color:#059669;"></small></h2>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="clientSearchInput" type="text" placeholder="Search shop, phone..." oninput="renderFilteredParties()" style="width:165px;padding:6px 10px;" />' +
-    '<select id="clientFilterType" onchange="renderFilteredParties()" style="width:135px;padding:6px 10px;"><option value="all">All Types</option><option value="retail">Retail</option><option value="depot_store">Depot</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor</option></select>' +
-    '<select id="clientBeatFilter" onchange="renderFilteredParties()" style="width:130px;padding:6px 10px;"><option value="all">All Days</option><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option></select>' +
-    '<button id="btnAdminExportClients" class="btn-refresh hidden" onclick="exportClientsCsvAdminOnly()">CSV</button><button class="btn-refresh" onclick="loadParties()">Refresh</button></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input id="clientSearchInput" type="text" placeholder="Search shop, phone..." oninput="renderFilteredParties()" style="width:150px;padding:6px 10px;" />' +
+    '<select id="clientFilterType" onchange="renderFilteredParties()" style="width:120px;padding:6px 10px;"><option value="all">All Types</option><option value="retail">Retail</option><option value="depot_store">Depot</option><option value="wholesale">Wholesaler</option><option value="distributor">Distributor</option></select>' +
+    '<select id="clientBeatFilter" onchange="renderFilteredParties()" style="width:115px;padding:6px 10px;"><option value="all">All Days</option><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option></select>' +
+    '<label id="btnTeamUploadClients" class="btn-refresh" style="cursor:pointer;margin:0;background:#fef3c7;border-color:#f59e0b;color:#92400e;">↑ Upload Client/Retail CSV <input type="file" accept=".csv" onchange="importBillsOrPartiesCsv(event)" style="display:none;" /></label>' +
+    '<button type="button" class="btn-refresh" onclick="downloadClientCsvSample()">Sample CSV</button>' +
+    '<button id="btnAdminExportClients" class="btn-refresh hidden" onclick="exportClientsCsvAdminOnly()">↓ Export Data (VP/Super)</button>' +
+    '<button class="btn-refresh" onclick="loadParties()">Refresh</button></div></div>' +
     '<div style="overflow-x:auto;"><table><thead><tr><th>Shop & Beat</th><th>Owner & Phone</th><th>Address</th><th>GST/FSSAI</th><th>Rep</th><th>Action</th></tr></thead><tbody id="partiesTable"></tbody></table></div></div>' +
 
     '<div class="card" id="partyFormCard"><h2>Add New Client / Partner</h2><form onsubmit="saveParty(event)">' +
@@ -111,7 +114,7 @@
     '<div id="wholesaleKybBox" class="kyb-box hidden"><h4>Wholesaler / Distributor KYB</h4><div class="row-2"><div class="field"><label>Companies</label><input id="kCompanies" type="text" /></div><div class="field"><label>Warehouse</label><input id="kWarehouse" type="text" /></div></div><div class="row-2"><div class="field"><label>Turnover</label><input id="kTurnover" type="text" /></div><div class="field"><label>Trade Lic</label><input id="kTradeLic" type="text" /></div></div><div class="row-2"><div class="field"><label>Credit Limit</label><input id="kCredit" type="number" /></div><div class="field"><label>Discount %</label><input id="kDiscount" type="number" step="0.1" /></div></div><div class="row-2"><div class="field"><label>Payment Terms</label><input id="kPayment" type="text" /></div><div class="field"><label>Transport</label><input id="kTransport" type="text" /></div></div><div class="field"><label>Bank Details</label><input id="kBank" type="text" /></div></div>' +
     '<div class="field"><label>Remarks</label><input id="pRemarks" type="text" /></div><button type="submit" id="savePartyBtn" class="btn-primary">Save Client with GPS</button></form></div>';
 
-  // MODULE 4: BEAT PLANNER & SALES TARGETS ONLY
+  // MODULE 4: BEAT PLANNER & SALES TARGETS
   document.getElementById('tabBeat').innerHTML =
     '<div class="grid-2" id="beatSectionGrid"><div class="card hidden" id="beatAssignCard"><h2>Assign Weekly Beat Plan</h2><form onsubmit="saveBeatPlan(event)">' +
     '<div class="row-2"><div class="field"><label>Sales Staff</label><select id="bpRep" required></select></div><div class="field"><label>Day</label><select id="bpDay"><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option></select></div></div>' +
@@ -131,7 +134,7 @@
     '<div class="field"><label>Qty</label><input id="rtQty" type="number" min="1" required /></div><button type="submit" class="btn-primary">Submit Claim</button></form></div>' +
     '<div class="card"><h2>Expiry & Damage Claims</h2><div style="overflow-x:auto;"><table><thead><tr><th>Claim</th><th>Party</th><th>Product</th><th>Value</th><th>Status</th></tr></thead><tbody id="returnsTable"></tbody></table></div></div></div>';
 
-  // MODULE 5: AI INSIGHTS & EXECUTIVE ASSISTANT ONLY
+  // MODULE 5: AI INSIGHTS
   document.getElementById('tabAi').innerHTML =
     '<div class="card"><div class="card-header"><h2>AI Sales, Product & Team Intelligence</h2><button class="btn-refresh" onclick="runAiReportManager()">Refresh AI Analysis</button></div>' +
     '<div id="aiReportOutput"></div>' +
@@ -139,3 +142,11 @@
     '<form onsubmit="askAiReportAssistant(event)" class="row-2"><input id="aiChatInput" type="text" placeholder="Ask: best products, slow products, unpaid dues, top clients, active team..." required /><button type="submit" class="btn-primary">Ask AI</button></form>' +
     '<div id="aiChatResponse" style="margin-top:10px;font-size:13px;line-height:1.5;"></div></div></div>';
 })();
+
+function downloadClientCsvSample() {
+  const sample = 'Category,Shop Name,Owner Name,Mobile,Address,GST,FSSAI\nretail,City Care Chemist,Rahul Sharma,9832011122,Hill Cart Road Siliguri,19AABCU9603R1ZM,12821001000123\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([sample], { type: 'text/csv;charset=utf-8;' }));
+  a.download = 'Client_Upload_Sample.csv';
+  a.click();
+}
