@@ -3,6 +3,7 @@ const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
 
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
 let gpsAutoTimer = null, pendingFieldSelfie = null, customDivisions = ['Bitly', 'Himalayan Heat', 'Cool It', 'Taras'];
+let loadedTabsCache = {};
 
 const ROLE_META = {
   super_admin: { label: 'Super Admin', rank: 100 },
@@ -49,6 +50,22 @@ function showTab(tab) {
     const nav = document.getElementById('nav' + cap);
     if (nav) nav.classList.toggle('active', tab === t);
   });
+
+  if (!loadedTabsCache[tab]) {
+    loadedTabsCache[tab] = true;
+    if (tab === 'duty' && hasRight('view_map') && typeof plotAllTeamLiveOnMap === 'function') plotAllTeamLiveOnMap().catch(() => {});
+    if (tab === 'orders' && typeof loadOrders === 'function') loadOrders().catch(() => {});
+    if (tab === 'clients' && typeof loadParties === 'function') loadParties().catch(() => {});
+    if (tab === 'beat' && typeof initBeatAndBillingModule === 'function') initBeatAndBillingModule().catch(() => {});
+    if (tab === 'ai' && typeof initAnalyticsAndAiModule === 'function') initAnalyticsAndAiModule().catch(() => {});
+    if (tab === 'products' && typeof loadProducts === 'function') loadProducts().catch(() => {});
+    if (tab === 'attendance' && typeof loadAttendanceAndRoutes === 'function') loadAttendanceAndRoutes().catch(() => {});
+    if (tab === 'ops' && typeof initOperationsModule === 'function') initOperationsModule().catch(() => {});
+    if ((tab === 'stock' || tab === 'hr' || tab === 'alerts') && typeof initHrAndStockModule === 'function') initHrAndStockModule().catch(() => {});
+    if (tab === 'mfg' && typeof initManufacturingModule === 'function') initManufacturingModule().catch(() => {});
+    if (tab === 'profile' && typeof renderEnhancedMyProfile === 'function') renderEnhancedMyProfile().catch(() => {});
+  }
+
   if (tab === 'duty' && typeof leafletMap !== 'undefined' && leafletMap) {
     setTimeout(() => leafletMap.invalidateSize(true), 200);
   }
@@ -82,7 +99,7 @@ function getGeoLocation() {
     navigator.geolocation.getCurrentPosition(
       pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
       () => resolve({ lat: null, lng: null }),
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 6000 }
     );
   });
 }
@@ -110,13 +127,19 @@ async function boot() {
     currentProfile = profile;
     const r = profile.role;
 
-    const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+    const [{ data: profiles }, { data: prods }, { data: parties }] = await Promise.all([
+      sb.from('user_profiles').select('*').order('created_at', { ascending: false }),
+      sb.from('products').select('*').eq('is_active', true).order('name'),
+      sb.from('parties').select('*').order('created_at', { ascending: false })
+    ]);
     visibleProfiles = profiles || [];
+    allProducts = prods || [];
+    allParties = parties || [];
 
     if (typeof initSettingsModule === 'function') await initSettingsModule().catch(() => {});
 
-    try { await sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
-    setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }).catch(() => {}); }, 45000);
+    try { sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
+    setInterval(() => { sb.rpc('update_presence', { status_event: 'heartbeat' }).catch(() => {}); }, 60000);
 
     document.getElementById('welcomeText').textContent = profile.full_name + ' (' + (profile.phone || profile.email) + ')';
     document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
@@ -126,10 +149,21 @@ async function boot() {
       document.getElementById('liveRoadmapCard')?.classList.add('hidden');
       document.getElementById('clientTableHeaderNote').textContent = '(HR Masked View: Category & Territory Only)';
     }
-    if (['super_admin', 'vp'].includes(r)) document.getElementById('productEditorCard')?.classList.remove('hidden');
+    if (['super_admin', 'vp'].includes(r)) {
+      document.getElementById('productEditorCard')?.classList.remove('hidden');
+      document.getElementById('navMfg')?.classList.remove('hidden');
+      document.getElementById('btnAdminExportClients')?.classList.remove('hidden');
+    }
 
     const canSeeAttendance = ['super_admin', 'vp', 'local_admin', 'hr', 'regional_manager', 'sales_manager', 'senior_sales', 'accounts_manager', 'logistics_manager'].includes(r);
     if (canSeeAttendance) document.getElementById('navAttendance')?.classList.remove('hidden');
+
+    const isAcc = ['super_admin', 'vp', 'local_admin', 'accounts_manager', 'accounts'].includes(r);
+    const isLog = ['super_admin', 'vp', 'local_admin', 'logistics_manager', 'logistics'].includes(r);
+    const isDist = ['stockist', 'channel_partner'].includes(r);
+    if (isAcc || isLog || isDist) document.getElementById('navOps')?.classList.remove('hidden');
+    if (isAcc || isLog || isDist) document.getElementById('navStock')?.classList.remove('hidden');
+    if (!isDist) document.getElementById('navHr')?.classList.remove('hidden');
 
     if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
       document.getElementById('navTeam')?.classList.remove('hidden');
@@ -138,23 +172,9 @@ async function boot() {
       renderMembers();
     }
 
-    await Promise.all([
-      checkTodayDuty().catch(() => {}),
-      typeof loadProducts === 'function' ? loadProducts().catch(() => {}) : Promise.resolve(),
-      typeof loadParties === 'function' ? loadParties().catch(() => {}) : Promise.resolve(),
-      typeof loadOrders === 'function' ? loadOrders().catch(() => {}) : Promise.resolve()
-    ]);
+    await checkTodayDuty().catch(() => {});
+    if (typeof loadNotifications === 'function') loadNotifications().catch(() => {});
 
-    if (typeof renderEnhancedMyProfile === 'function') await renderEnhancedMyProfile().catch(() => {});
-    if (hasRight('view_map')) await plotAllTeamLiveOnMap().catch(() => {});
-    if (canSeeAttendance) loadAttendanceAndRoutes().catch(() => {});
-    if (typeof initOperationsModule === 'function') await initOperationsModule().catch(() => {});
-    if (typeof initHrAndStockModule === 'function') await initHrAndStockModule().catch(() => {});
-    if (typeof initAnalyticsAndAiModule === 'function') await initAnalyticsAndAiModule().catch(() => {});
-    if (typeof initBeatAndBillingModule === 'function') await initBeatAndBillingModule().catch(() => {});
-    if (typeof initManufacturingModule === 'function') await initManufacturingModule().catch(() => {});
-
-    // Open best default tab for role
     if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
     else if (r === 'hr') showTab('attendance');
     else if (['channel_partner', 'stockist'].includes(r)) showTab('orders');
