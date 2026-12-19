@@ -1,4 +1,4 @@
-const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_URL = 'https://' + 'fhwjzdjogxhslhtgtkkn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-X7nNkEooSe2-LiNAXoiMQ_xPrTJErh';
 
 let sb = null, currentProfile = null, visibleProfiles = [], allParties = [], allProducts = [], activeShift = null, selectedPartyForModal = null, pendingCatalogDataUrl = null, pendingCatalogType = null;
@@ -159,8 +159,14 @@ async function boot() {
     }
 
     if (!window.supabase) {
-      if (welcomeEl) welcomeEl.textContent = 'Database library failed to load. Press Ctrl+Shift+R.';
-      return;
+      if (welcomeEl) welcomeEl.textContent = 'Loading database SDK...';
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
     }
 
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -170,7 +176,6 @@ async function boot() {
     const { data: profile, error: profErr } = await sb.from('user_profiles').select('*').eq('id', session.user.id).single();
     if (profErr || !profile || profile.is_active === false) { await logout(); return; }
 
-    // Safe Device Lock Check (Never blocks boot if SQL function isn't installed yet)
     try {
       const { data: devCheck } = await sb.rpc('verify_or_bind_device', {
         p_device_id: getOrCreateHardwareDeviceId(),
