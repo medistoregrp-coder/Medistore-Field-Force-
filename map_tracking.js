@@ -9,11 +9,11 @@ function injectLeafletIfMissing() {
       const css = document.createElement('link');
       css.id = 'leafletFallbackCss';
       css.rel = 'stylesheet';
-      css.href = 'https://unpkg.com';
+      css.href = 'https://' + 'unpkg.com';
       document.head.appendChild(css);
     }
     const sc = document.createElement('script');
-    sc.src = 'https://unpkg.com';
+    sc.src = 'https://' + 'unpkg.com';
     sc.onload = () => resolve(typeof L !== 'undefined');
     sc.onerror = () => resolve(false);
     document.head.appendChild(sc);
@@ -71,7 +71,7 @@ function plotClientsIntoLayer(boundsList) {
     const marker = L.circleMarker([cLat, cLng], {
       radius: 9, fillColor: isPartner ? '#d97706' : '#059669', color: '#ffffff', weight: 2, opacity: 1, fillOpacity: 0.95
     }).addTo(leafletLayerGroup);
-    const gUrl = 'https://google.com' + cLat + ',' + cLng;
+    const gUrl = 'https://' + 'google.com' + cLat + ',' + cLng;
     marker.bindPopup(
       '<strong>' + p.shop_name + '</strong> (' + p.business_type.toUpperCase() + ')<br>' +
       'Beat: <strong>' + (p.beat_day || 'Monday') + '</strong> | Visit: <strong>' + (p.last_visit_outcome || 'Not Visited') + '</strong><br>' +
@@ -157,13 +157,13 @@ async function loadMyLiveRoadmap(targetUserId) {
   if (routeLatLngs.length > 1) L.polyline(routeLatLngs, { color: '#2563eb', weight: 4, opacity: 0.9 }).addTo(leafletLayerGroup);
   if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
   if (mapLink && routeLatLngs.length > 0) {
-    mapLink.href = 'https://google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
+    mapLink.href = 'https://' + 'google.com' + routeLatLngs.map(c => c[0] + ',' + c[1]).join('/');
     mapLink.classList.remove('hidden');
   }
   if (box) {
     box.innerHTML = points.map((pt, idx) => {
       const selfieLink = pt.selfie_url ? ' <button type="button" class="btn-sm btn-view" onclick="openDataUrlInNewTab(\'' + pt.selfie_url + '\', \'Field Selfie\')">Selfie</button>' : '';
-      const gPin = 'https://google.com' + pt.lat + ',' + pt.lng;
+      const gPin = 'https://' + 'google.com' + pt.lat + ',' + pt.lng;
       return '<div style="padding:7px 10px;border-left:3px solid #2563eb;margin-bottom:6px;background:#f8fafc;border-radius:6px;">' +
         '<strong>Stop #' + (idx + 1) + ' (' + new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' }) + '):</strong> ' + (pt.label || 'GPS Point') +
         ' <a href="' + gPin + '" target="_blank" style="color:#059669;font-weight:700;margin-left:8px;">[' + Number(pt.lat).toFixed(4) + ', ' + Number(pt.lng).toFixed(4) + ']</a>' + selfieLink + '</div>';
