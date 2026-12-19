@@ -20,7 +20,7 @@ async function initManufacturingModule() {
 
   navBtn.classList.remove('hidden');
   navBtn.textContent = '12. Manufacturing & Cost Sheet';
-  tabDiv.className = 'hidden';
+  tabDiv.className = '';
 
   tabDiv.innerHTML =
     '<div class="grid-2">' +
@@ -113,23 +113,29 @@ async function initManufacturingModule() {
 
 async function loadAllMfgData() {
   if (!canAccessVpManufacturing()) return;
-  const [{ data: mats }, { data: boms }, { data: batches }] = await Promise.all([
+  const [matRes, bomRes, batchRes] = await Promise.all([
     sb.from('mfg_materials').select('*').order('material_type').order('name'),
     sb.from('mfg_product_bom').select('*'),
     sb.from('mfg_cost_batches').select('*').order('created_at', { ascending: false }).limit(40)
   ]);
-  mfgMaterialsList = mats || [];
-  mfgBomList = boms || [];
-  mfgBatchesCache = batches || [];
+
+  if (matRes.error) {
+    notify('Manufacturing SQL tables missing in Supabase: ' + matRes.error.message, true);
+    return;
+  }
+
+  mfgMaterialsList = matRes.data || [];
+  mfgBomList = bomRes.data || [];
+  mfgBatchesCache = batchRes.data || [];
 
   const prodOpts = (allProducts || []).map(p => '<option value="' + p.id + '">' + p.name + ' (Catalog Sell: ₹' + p.distributor_rate + ')</option>').join('');
-  if (document.getElementById('bomProductSelect')) document.getElementById('bomProductSelect').innerHTML = prodOpts;
-  if (document.getElementById('mcProductSelect')) document.getElementById('mcProductSelect').innerHTML = prodOpts;
+  if (document.getElementById('bomProductSelect')) document.getElementById('bomProductSelect').innerHTML = prodOpts || '<option value="">-- Add Products in Catalog First --</option>';
+  if (document.getElementById('mcProductSelect')) document.getElementById('mcProductSelect').innerHTML = prodOpts || '<option value="">-- Add Products in Catalog First --</option>';
 
   const matOpts = mfgMaterialsList.map(m =>
     '<option value="' + m.id + '">[' + (m.material_type === 'packaging' ? 'PKG/CARTON' : 'RAW MAT') + '] ' + m.name + ' (₹' + m.cost_per_unit + '/' + m.unit + ' • Stock: ' + m.stock_qty + ')</option>'
   ).join('');
-  if (document.getElementById('bomMaterialSelect')) document.getElementById('bomMaterialSelect').innerHTML = matOpts;
+  if (document.getElementById('bomMaterialSelect')) document.getElementById('bomMaterialSelect').innerHTML = matOpts || '<option value="">-- Add RM/Packaging on Left First --</option>';
 
   const matTbody = document.getElementById('mfgMaterialsTable');
   if (matTbody) {
@@ -297,7 +303,6 @@ function recalcFullMfgCost(resetSellPrice) {
   const totalBatchCost = totalMfgPerUnit * units;
   const totalBatchProfit = profitPerUnit * units;
 
-  // Render Live Applicable Cost Sheet Rows
   const sheetBody = document.getElementById('liveItemizedCostSheetBody');
   if (sheetBody) {
     const matRows = lines.map(l =>
