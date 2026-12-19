@@ -54,42 +54,52 @@ async function loadMyLiveRoadmap(targetUserId) {
   if (!box) return;
 
   if (selected === 'ALL_TEAM') {
-    const [{ data: shifts }, { data: crumbs }] = await Promise.all([
-      sb.from('attendance_shifts').select('*').eq('shift_date', today).order('punch_in_at', { ascending: false }),
+    const [{ data: freshProfiles }, { data: shifts }, { data: crumbs }] = await Promise.all([
+      sb.from('user_profiles').select('*'),
+      sb.from('attendance_shifts').select('*').eq('shift_date', today).eq('status', 'active').is('punch_out_at', null).order('punch_in_at', { ascending: false }),
       sb.from('route_breadcrumbs').select('*').gte('recorded_at', today + 'T00:00:00').order('recorded_at', { ascending: false })
     ]);
 
-    const nameMap = Object.fromEntries((visibleProfiles || []).map(u => [u.id, u]));
+    visibleProfiles = freshProfiles || visibleProfiles;
+    const nameMap = Object.fromEntries(visibleProfiles.map(u => [u.id, u]));
+
+    // Only consider users who currently have an ACTIVE shift OR are actively online (heartbeat <= 3 mins)
+    const activeShiftUserIds = new Set((shifts || []).map(s => s.user_id));
+    const onlineUserIds = new Set(
+      visibleProfiles.filter(u => u.is_online === true && u.last_seen_at && (Date.now() - new Date(u.last_seen_at).getTime() <= 180000)).map(u => u.id)
+    );
+
+    const currentlyActiveIds = new Set([...activeShiftUserIds, ...onlineUserIds]);
+
     const latestByUser = {};
-    (crumbs || []).forEach(c => { if (!latestByUser[c.user_id] && c.lat && c.lng) latestByUser[c.user_id] = c; });
+    (crumbs || []).forEach(c => {
+      if (currentlyActiveIds.has(c.user_id) && !latestByUser[c.user_id] && c.lat && c.lng) {
+        latestByUser[c.user_id] = c;
+      }
+    });
     (shifts || []).forEach(s => {
       if (!latestByUser[s.user_id] && s.punch_in_lat && s.punch_in_lng) {
         latestByUser[s.user_id] = { user_id: s.user_id, lat: s.punch_in_lat, lng: s.punch_in_lng, label: 'Duty Punch-In', recorded_at: s.punch_in_at };
       }
     });
 
-    const activeIds = new Set([
-      ...Object.keys(latestByUser),
-      ...(shifts || []).filter(s => s.status === 'active').map(s => s.user_id),
-      ...(visibleProfiles || []).filter(u => u.is_online && u.last_seen_at && (Date.now() - new Date(u.last_seen_at).getTime() <= 300000)).map(u => u.id)
-    ]);
-
     let firstPin = null;
     const rows = [];
-    activeIds.forEach(uid => {
+    currentlyActiveIds.forEach(uid => {
       const u = nameMap[uid];
-      if (!u || u.role === 'hr') return;
+      if (!u || u.role === 'hr' || u.is_active === false) return;
       const pt = latestByUser[uid];
+      const statusTag = activeShiftUserIds.has(uid) ? 'On Field Duty' : 'Online';
       if (pt && pt.lat && pt.lng) {
         if (!firstPin) firstPin = pt;
         const tStr = new Date(pt.recorded_at).toLocaleTimeString('en-IN', { timeStyle: 'short' });
         rows.push('<div style="padding:8px 12px;border-left:4px solid #2563eb;margin-bottom:8px;background:#eff6ff;border-radius:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
-          '<div><strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') — Last GPS at <strong>' + tStr + '</strong> (' + (pt.label || 'Ping') + ')</div>' +
+          '<div><strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') <span class="badge online">' + statusTag + '</span> — Last GPS at <strong>' + tStr + '</strong> (' + (pt.label || 'Ping') + ')</div>' +
           '<div><button type="button" class="btn-sm btn-view" onclick="openExternalMapPin(' + Number(pt.lat) + ',' + Number(pt.lng) + ')">Open Google Map ↗</button> ' +
           '<button type="button" class="btn-sm btn-warn" onclick="loadMyLiveRoadmap(\'' + uid + '\')">Focus Pin & Stops</button></div></div>');
       } else {
         rows.push('<div style="padding:8px 12px;border-left:4px solid #10b981;margin-bottom:8px;background:#ecfdf5;border-radius:8px;">' +
-          '<strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') — <span class="badge online">Online / On Duty</span></div>');
+          '<strong>' + u.full_name + '</strong> (' + (ROLE_META[u.role]?.label || u.role) + ') — <span class="badge online">' + statusTag + '</span></div>');
       }
     });
 
@@ -111,7 +121,7 @@ async function loadMyLiveRoadmap(targetUserId) {
       }
     }
 
-    box.innerHTML = rows.length > 0 ? rows.join('') : 'No team members active today yet. Tap "Start Duty" to log your live GPS pin.';
+    box.innerHTML = rows.length > 0 ? rows.join('') : 'No team members currently on duty or online. (Logged-out staff are automatically hidden.)';
     return;
   }
 
@@ -164,6 +174,6 @@ const plotAllTeamLiveOnMap = () => loadMyLiveRoadmap('ALL_TEAM');
 async function viewStaffLiveRoadmap(userId, staffName) {
   if (currentProfile && currentProfile.role === 'hr') return;
   showTab('duty');
-  notify('Showing live GPS pin & route for ' + staffName);
+  notify('Showing GPS pin & route for ' + staffName);
   await loadMyLiveRoadmap(userId);
 }
