@@ -4,7 +4,7 @@
 
   root.innerHTML =
     '<div id="flashBroadcastBar" class="flash-banner hidden"><span id="flashBroadcastText">Announcement</span>' +
-    '<button onclick="document.getElementById(\'flashBroadcastBar\').classList.add(\'hidden\')" style="background:rgba(255,255,255,0.2);border:none;color:#fff;padding:3px 8px;border-radius:6px;cursor:pointer;font-weight:700;">×</button></div>' +
+    '<button type="button" onclick="dismissFlashBanner()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;padding:3px 8px;border-radius:6px;cursor:pointer;font-weight:700;">×</button></div>' +
 
     '<div class="topbar"><div class="brand"><div id="topAvatar" class="avatar-top">M</div>' +
     '<div><h1>Medistore Field Force</h1><p id="welcomeText">Loading workspace...</p></div></div>' +
@@ -12,7 +12,7 @@
     '<span id="roleBadge" class="role-pill">...</span><button onclick="logout()" class="btn-logout">Sign Out</button></div></div>' +
 
     '<div class="nav" id="mainNavBar">' +
-      '<button id="navDuty" class="nav-btn active" onclick="showTab(\'duty\')">1. Duty & GPS Check-In</button>' +
+      '<button id="navDuty" class="nav-btn active" onclick="showTab(\'duty\')">1. Duty & Live GPS Map</button>' +
       '<button id="navOrders" class="nav-btn" onclick="showTab(\'orders\')">2. Orders & Distributor Bill</button>' +
       '<button id="navClients" class="nav-btn" onclick="showTab(\'clients\')">3. Clients & Visits</button>' +
       '<button id="navBeat" class="nav-btn" onclick="showTab(\'beat\')">4. Beat & Targets</button>' +
@@ -48,7 +48,7 @@
       '<div id="tabSettings" class="hidden"></div>' +
     '</div><div id="modalsRoot"></div>';
 
-  // MODULE 1: DUTY & GPS CHECK-IN + GOOGLE MAPS LINKS (NO HEAVY LEAFLET NEEDED)
+  // MODULE 1: DUTY & EMBEDDED OPENSTREETMAP LIVE VIEW (NEVER BLOCKED, NO EXTERNAL JS NEEDED)
   document.getElementById('tabDuty').innerHTML =
     '<div id="dutyBanner" class="duty-banner"><div><strong style="font-size:15px;color:#064e3b;">Daily Field Duty & GPS + Selfie</strong>' +
     '<div id="todayBeatHighlight" style="font-size:12.5px;font-weight:800;color:#065f46;margin-top:3px;">Checking beat...</div>' +
@@ -62,11 +62,12 @@
     '<button id="btnCheckpoint" onclick="recordCheckpoint(\'Market Visit Stop\')" class="btn-checkpoint hidden">Geo-Tag Stop</button>' +
     '<button id="btnPunchOut" onclick="punchOutDuty()" class="btn-punch-out hidden">End Duty</button></div></div>' +
 
-    '<div class="card" id="liveRoadmapCard"><div class="card-header"><h2>Live Team GPS Checkpoints & Google Maps Pins</h2>' +
+    '<div class="card" id="liveRoadmapCard"><div class="card-header"><h2>Live Team GPS Map & Checkpoints</h2>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
     '<select id="mapStaffSelector" onchange="loadMyLiveRoadmap(this.value)" style="width:210px;padding:6px 10px;"><option value="ALL_TEAM">All Active Team Locations</option></select>' +
-    '<a id="fullRouteMapLink" href="#" target="_blank" class="btn-refresh hidden" style="text-decoration:none;">Open Route in Google Maps ↗</a>' +
-    '<button class="btn-refresh" onclick="loadMyLiveRoadmap()">Refresh Locations</button></div></div>' +
+    '<a id="fullRouteMapLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-refresh hidden" style="text-decoration:none;">Open in Google Maps ↗</a>' +
+    '<button class="btn-refresh" onclick="loadMyLiveRoadmap()">Refresh Map</button></div></div>' +
+    '<iframe id="osmLiveMapFrame" style="width:100%;height:360px;border:2px solid #10b981;border-radius:12px;margin-bottom:12px;background:#e2e8f0;" loading="lazy"></iframe>' +
     '<div id="liveRoadmapTimeline" style="font-size:13px;color:#334155;">Loading team GPS checkpoints...</div></div>';
 
   // MODULE 2: ORDERS & DISTRIBUTOR LETTERHEAD BILLING
@@ -146,7 +147,7 @@
     '<form onsubmit="askAiReportAssistant(event)" class="row-2"><input id="aiChatInput" type="text" placeholder="Ask: best products, slow products, unpaid dues, top clients, active team..." required /><button type="submit" class="btn-primary">Ask AI</button></form>' +
     '<div id="aiChatResponse" style="margin-top:10px;font-size:13px;line-height:1.5;"></div></div></div>';
 
-  // MODULE 11: TEAM 360° & STAFF DIRECTORY
+  // MODULE 11: TEAM 360°
   document.getElementById('tabTeam').innerHTML =
     '<div class="grid-2"><div class="card"><h2>Issue New Staff / Distributor Login ID</h2><form onsubmit="createMember(event)">' +
     '<div class="field"><label>Full Name / Distributor Firm *</label><input id="mName" type="text" required /></div>' +
