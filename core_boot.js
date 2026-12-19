@@ -42,14 +42,14 @@ function filterHtmlTable(tbodyId, query) {
 function showTab(tab) {
   const alertBox = document.getElementById('globalAlert');
   if (alertBox) alertBox.classList.add('hidden');
-  ['sales', 'products', 'mfg', 'attendance', 'ops', 'stock', 'hr', 'reports', 'team', 'alerts', 'profile', 'settings'].forEach(t => {
+  ['duty', 'orders', 'clients', 'beat', 'ai', 'products', 'attendance', 'ops', 'stock', 'hr', 'team', 'mfg', 'alerts', 'profile', 'settings'].forEach(t => {
     const cap = t.charAt(0).toUpperCase() + t.slice(1);
     const el = document.getElementById('tab' + cap);
     if (el) el.classList.toggle('hidden', tab !== t);
     const nav = document.getElementById('nav' + cap);
     if (nav) nav.classList.toggle('active', tab === t);
   });
-  if (tab === 'sales' && typeof leafletMap !== 'undefined' && leafletMap) {
+  if (tab === 'duty' && typeof leafletMap !== 'undefined' && leafletMap) {
     setTimeout(() => leafletMap.invalidateSize(true), 200);
   }
 }
@@ -69,7 +69,7 @@ function handleFieldSelfieCapture(e) {
       pendingFieldSelfie = canvas.toDataURL('image/jpeg', 0.72);
       const prev = document.getElementById('dutySelfiePreview');
       if (prev) { prev.src = pendingFieldSelfie; prev.classList.remove('hidden'); }
-      notify('Selfie photo captured & ready! Tap Start Duty or Geo-Tag Visit.');
+      notify('Selfie captured & ready!');
     };
     img.src = ev.target.result;
   };
@@ -110,6 +110,9 @@ async function boot() {
     currentProfile = profile;
     const r = profile.role;
 
+    const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
+    visibleProfiles = profiles || [];
+
     if (typeof initSettingsModule === 'function') await initSettingsModule().catch(() => {});
 
     try { await sb.rpc('update_presence', { status_event: 'login' }); } catch (e) {}
@@ -119,16 +122,6 @@ async function boot() {
     document.getElementById('roleBadge').textContent = ROLE_META[r]?.label || r;
     document.getElementById('topAvatar').textContent = (profile.full_name || 'M').charAt(0).toUpperCase();
 
-    const isSalesOrAdmin = ['super_admin', 'vp', 'local_admin', 'regional_manager', 'sales_manager', 'senior_sales', 'sales_rep'].includes(r);
-    const canSeeClients = isSalesOrAdmin || ['channel_partner', 'stockist', 'hr'].includes(r);
-    if (!canSeeClients) document.getElementById('navSales')?.classList.add('hidden');
-
-    if (!isSalesOrAdmin) {
-      document.getElementById('partyFormCard')?.classList.add('hidden');
-      document.getElementById('orderFormCard')?.classList.add('hidden');
-      document.getElementById('dutyBanner')?.classList.add('hidden');
-      document.getElementById('liveRoadmapCard')?.classList.add('hidden');
-    }
     if (r === 'hr') {
       document.getElementById('liveRoadmapCard')?.classList.add('hidden');
       document.getElementById('clientTableHeaderNote').textContent = '(HR Masked View: Category & Territory Only)';
@@ -141,12 +134,9 @@ async function boot() {
     if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) {
       document.getElementById('navTeam')?.classList.remove('hidden');
       populateAllowedRoles(r);
+      filterReportingManagers();
+      renderMembers();
     }
-
-    const { data: profiles } = await sb.from('user_profiles').select('*').order('created_at', { ascending: false });
-    visibleProfiles = profiles || [];
-
-    if (['super_admin', 'vp', 'local_admin', 'hr'].includes(r)) { filterReportingManagers(); renderMembers(); }
 
     await Promise.all([
       checkTodayDuty().catch(() => {}),
@@ -156,7 +146,7 @@ async function boot() {
     ]);
 
     if (typeof renderEnhancedMyProfile === 'function') await renderEnhancedMyProfile().catch(() => {});
-    if (isSalesOrAdmin && r !== 'hr') await loadMyLiveRoadmap().catch(() => {});
+    if (hasRight('view_map')) await plotAllTeamLiveOnMap().catch(() => {});
     if (canSeeAttendance) loadAttendanceAndRoutes().catch(() => {});
     if (typeof initOperationsModule === 'function') await initOperationsModule().catch(() => {});
     if (typeof initHrAndStockModule === 'function') await initHrAndStockModule().catch(() => {});
@@ -164,10 +154,11 @@ async function boot() {
     if (typeof initBeatAndBillingModule === 'function') await initBeatAndBillingModule().catch(() => {});
     if (typeof initManufacturingModule === 'function') await initManufacturingModule().catch(() => {});
 
-    if (!canSeeClients) {
-      if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
-      else showTab('products');
-    }
+    // Open best default tab for role
+    if (['accounts_manager', 'accounts', 'logistics_manager', 'logistics'].includes(r)) showTab('ops');
+    else if (r === 'hr') showTab('attendance');
+    else if (['channel_partner', 'stockist'].includes(r)) showTab('orders');
+    else showTab('duty');
   } catch (err) {
     notify('Startup error: ' + err.message, true);
   }
